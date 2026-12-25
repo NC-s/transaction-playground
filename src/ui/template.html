@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1119">
+<title>Transaction Playground · NC-s</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10l13-7 13 7-13 7z" fill="#6de5da24"/><path d="m3 16 13 7 13-7M3 22l13 7 13-7"/></svg>NC-s <small>Data Lab</small></div>
+  <div class="action"><small><i class="dot"></i><span data-t="local"></span></small><button class="link" id="share" data-t="share"></button><button id="language">繁中</button></div>
+</div></header>
+<main class="wrap">
+  <div class="intro"><div><h1 data-t="title"></h1><p id="summary"></p></div>
+    <button class="link" id="jump"><span data-t="compare"></span><i data-icon="down"></i></button>
+  </div>
+  <div class="tools">
+    <div class="picker"><label for="scenario"><small data-t="scenario"></small></label><select id="scenario"></select></div>
+    <div class="methods"><small id="guardLabel" data-t="guard"></small><div class="group" id="guard" role="group" aria-labelledby="guardLabel"></div></div>
+  </div>
+  <div id="copied" role="status"></div>
+  <input readonly id="fallback" hidden data-hint="share">
+  <section class="shell" id="lab">
+    <div class="caption"><p><i data-icon="info"></i><span id="strategy"></span></p><div class="tag" id="health"></div></div>
+    <div class="deck">
+      <article class="tx" id="A"></article>
+      <div id="wa" class="wire" aria-hidden="true"></div>
+      <article class="vault">
+        <div class="over"><h2><i data-icon="db"></i><span id="store"></span></h2><span class="mono" id="version"></span></div>
+        <div class="ticket"><b id="count"></b><div class="desc"><span id="availableTitle"></span><b id="lot">LOT 07</b></div><div class="barcode"></div></div>
+        <div class="ledger"><span><i data-icon="lock"></i><span id="lockTitle"></span></span><b id="owner"></b></div>
+        <div class="ledger"><span><i data-icon="receipt"></i><span id="orderTitle"></span></span><b id="orders"></b></div>
+      </article>
+      <div id="wb" class="wire" aria-hidden="true"></div>
+      <article class="tx" id="B"></article>
+    </div>
+    <div class="trace">
+      <div aria-live="polite" aria-atomic="true"><div class="prompt"><small id="actor"></small><h3 id="event"></h3></div><p id="message"></p></div>
+      <div class="statement"><small>SQL</small><code id="sql"></code></div>
+    </div>
+    <div class="transport" role="group" data-hint="controls">
+      <div class="frame">
+        <div class="playbuttons">
+          <button id="play" class="primary"></button>
+          <button id="reset" data-hint="reset"><i data-icon="reset"></i></button>
+          <button id="back" data-hint="back"><i data-icon="back"></i></button>
+          <button id="next"><span data-t="step"></span><i data-icon="next"></i></button>
+          <button id="end" data-hint="end"><i data-icon="end"></i></button>
+        </div>
+        <div class="meter"><input id="seek" type="range" min="0" value="0" data-hint="seek"><span id="progress" class="mono"></span></div>
+        <button id="speed"></button>
+      </div>
+    </div>
+  </section>
+  <div class="inspectbar"><div><span class="pulse"></span><span id="takeaway"></span></div>
+    <button id="decision" class="link"><i data-icon="race"></i><span data-t="turn"></span></button>
+  </div>
+  <div class="lower">
+    <section class="sheet">
+      <div class="view"><h2><i data-icon="log"></i><span data-t="timeline"></span></h2><small data-t="inspect"></small></div>
+      <ol class="timeline" id="events"></ol>
+    </section>
+    <section class="sheet" id="outcomes" tabindex="-1">
+      <div class="view"><h2><i data-icon="compare"></i><span data-t="compare"></span></h2><small data-t="finish"></small></div>
+      <div id="results"></div><p id="rule"></p>
+    </section>
+  </div>
+  <details><summary><i data-icon="chev"></i><span data-t="model"></span></summary><p data-t="model1"></p><p data-t="model2"></p><p data-t="model3"></p><p data-t="model4"></p></details>
+</main>
+<script>
+__BUNDLE__
+</script>
+</body>
+</html>
