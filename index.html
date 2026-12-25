@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1119">
+<title>Transaction Playground · NC-s</title>
+<style>
+:root {
+  --bg:#0b1017;--panel:#111923;--line:#273341;--soft:#192532;--text:#f0f5fa;
+  --muted:#a2b0c0;--a:#6de5da;--b:#cab1ff;--ok:#9cedba;--warn:#ffcb7d;--bad:#ffa593;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font:15px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;
+  background:var(--bg);color:var(--text);
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse 60% 340px at 30% -20%,#11343d80,transparent)}
+h1,h2,h3,p,ol,dl,dd{margin:0}
+button,input,summary{font:inherit}
+button,summary{cursor:pointer;color:inherit;touch-action:manipulation}
+button{background:none;border:1px solid transparent;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:7px;min-height:35px;font-size:.88rem;font-weight:550;transition:background .14s,color .14s,border-color .14s}
+button:hover:enabled{color:white;background:#233143}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid #8be8fe;outline-offset:3px}
+svg{height:17px;width:17px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+small,.mono,code{font:12px/1.45 var(--mono);font-variant-numeric:tabular-nums}
+small{font-size:11px;letter-spacing:.075em;text-transform:uppercase;color:var(--muted)}
+header{border-bottom:1px solid var(--line)}
+.wrap{width:min(1160px,92%);margin:auto}
+.bar,.brand,.tools,.intro,.tools>div,.group,.caption,.deck,.action,.over,.result,.ledger,.view,.frame,.playbuttons,summary{display:flex;align-items:center}
+.bar,.intro,.tools,.caption,.deck,.over,.result,.ledger,.view,.frame,summary{justify-content:space-between}
+.bar{min-height:57px}
+.brand{gap:11px;font-weight:750;letter-spacing:-.03em;font-size:17px}
+.brand svg{width:26px;height:26px;color:var(--a)}
+.brand small{border-left:1px solid #485463;padding-left:13px;margin-left:3px;font-weight:500}
+.bar .action{gap:18px}
+.dot{display:inline-block;width:7px;height:7px;background:var(--ok);border-radius:50%;margin-right:7px;vertical-align:1px}
+#language{padding:0 11px;font-size:12px;min-height:30px;border-color:var(--line)}
+.intro{gap:10px;margin:27px 0 22px}
+h1{font-size:clamp(1.9rem,3.3vw,2.68rem);font-weight:670;line-height:1.16;letter-spacing:-.046em}
+:lang(zh-Hant) h1{letter-spacing:.01em}
+.intro p{margin-top:8px;color:#b5c1ce}
+.link{color:var(--a);padding:0 10px}
+.tools{gap:14px;margin-bottom:16px}
+.tools>div{gap:12px}
+.group{padding:3px;border:1px solid var(--line);background:#090e14;border-radius:10px;gap:2px}
+.group button{padding:0 13px;font-size:.85rem;color:var(--muted);gap:6px;white-space:nowrap}
+.group button[aria-pressed=true]{background:#243242;color:white;box-shadow:inset 0 0 0 1px #364b60,0 1px 4px #0004}
+.group button[data-mode=unsafe][aria-pressed=true]{color:var(--bad);background:#402627;box-shadow:inset 0 0 0 1px #764446}
+.group svg{width:15px;height:15px}
+.shell{border:1px solid #2f3e4e;border-radius:16px;background:#101822;overflow:hidden;box-shadow:0 14px 40px #0002}
+.caption{gap:12px;border-bottom:1px solid var(--line);padding:12px 22px;font-size:13px;color:#bbc9d7}
+.caption p{display:flex;gap:10px;align-items:center}
+.caption svg{color:var(--a)}
+.tag{color:var(--ok);border-radius:6px;background:#193028;font:12px/1.4 var(--mono);padding:4px 9px;white-space:nowrap}
+.tag[data-tone=bad]{background:#402627;color:var(--bad)}
+.tag[data-tone=warn]{background:#382c1d;color:var(--warn)}
+.deck{position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 90%,#112431bb,transparent 75%),radial-gradient(circle,#23303e 1px,transparent 1.15px) 0 0/16px 16px,#0c131c;padding:24px 3%;align-items:center}
+.tx,.vault{border-radius:13px;min-width:0;position:relative}
+.tx{width:30%;padding:15px 18px;background:linear-gradient(110deg,color-mix(in srgb,var(--t) 5%,#131d28),#131d28);border:1px solid color-mix(in srgb,var(--t) 25%,#25303b)}
+.tx[data-active=true]{border-color:var(--t);box-shadow:0 0 22px color-mix(in srgb,var(--t) 9%,transparent)}
+#A{--t:var(--a)}
+#B{--t:var(--b)}
+.over{gap:8px}
+.tx h2{display:flex;align-items:center;gap:10px;font-size:1rem;font-weight:620;letter-spacing:-.015em}
+.mark{width:28px;height:28px;background:color-mix(in srgb,var(--t) 11%,transparent);border:1px solid color-mix(in srgb,var(--t) 37%,#151c23);display:inline-grid;place-content:center;border-radius:7px;font:600 15px var(--mono);color:var(--t)}
+.retry{padding:0 7px;min-height:28px;font-size:12px;color:var(--t);border:1px solid var(--line);background:#0c131c77}
+.retry svg{width:13px;height:13px}
+.status{margin:13px 0 12px;font-weight:600;color:var(--t);font-size:1.26rem;letter-spacing:-.02em;line-height:1.4}
+[data-tone=warn]{color:var(--warn)}
+[data-tone=bad]{color:var(--bad)}
+[data-tone=good]{color:var(--ok)}
+dl{padding-top:10px;border-top:1px solid #ffffff17;display:grid;grid-template-columns:auto auto;gap:7px 4px;line-height:1.25;font-size:13px}
+dt{color:var(--muted)}
+dd{justify-self:end;font-family:var(--mono);font-size:12px}
+.vault{width:25%;padding:16px 18px;background:linear-gradient(170deg,#202f3f,#162231);border:1px solid #4a5c71;box-shadow:0 4px 25px #0003}
+.vault h2{display:flex;align-items:center;gap:9px;font-size:.96rem}
+.vault h2 svg{color:#d8e8fc}
+.vault .mono{color:#bfcbd9}
+.ticket{position:relative;margin:14px 0 13px;display:flex;align-items:center;color:#092724;background:linear-gradient(115deg,#b4f7e6,#73dfda);border-radius:7px;padding:6px 15px 6px 13px;gap:10px;overflow:hidden}
+.ticket:after,.ticket:before{position:absolute;content:'';width:13px;height:13px;border-radius:100%;background:#1c2a39;top:calc(50% - 6.5px);left:-7px}
+.ticket:after{left:auto;right:-7px}
+.ticket[data-empty=true]{color:#273748;background:linear-gradient(115deg,#d5deec,#a9b8c9)}
+#count{font-size:46px;line-height:1;font-weight:680;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.ticket .desc{flex:1;font-size:13px;line-height:1.1;font-weight:600}
+.desc b{display:block;opacity:.78;font:10px/1.5 var(--mono);margin-top:4px;letter-spacing:.04em}
+.barcode{width:21%;height:40px;border-left:1px dashed #203b4388;padding-left:5%;background-clip:content-box;background-image:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 3px,currentColor 3px 4px,transparent 4px 6px,currentColor 6px 9px,transparent 9px 11px)}
+.ledger{font-size:13px;gap:6px;color:#d1dbe8;margin:4px 0}
+.ledger:last-child{margin-bottom:0}
+.ledger svg{width:15px;height:15px;color:#afc3d9}
+.ledger span{display:flex;align-items:center;gap:6px}
+.ledger b{font:600 13px var(--mono)}
+.wire{flex:1;height:2px;background:#354453;position:relative;color:var(--muted)}
+.wire b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:#101a24;border:1px solid #384759}
+.wire svg{height:15px;width:15px}
+.wire[data-flow=lock]{background:currentColor}
+.wire[data-flow=lock] b{border-color:currentColor}
+.wire[data-flow=wait]{color:var(--warn);background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 9px)}
+#wa[data-flow=lock]{color:var(--a)}
+#wb[data-flow=lock]{color:var(--b)}
+.wire[data-flow=wait] b{border-color:currentColor}
+.trace{background:#131e2a;border-block:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
+.trace>div{min-width:0;padding:17px 22px}
+.trace .prompt{display:flex;align-items:center;gap:10px}
+#actor{color:var(--a)}
+#actor[data-who=B]{color:var(--b)}
+#actor[data-who=S]{color:var(--muted)}
+.trace h3{font-size:1.02rem;font-weight:650}
+#message{margin-top:6px;font-size:13px;line-height:1.45;color:#b5c4d4;min-height:2.9em}
+.trace .statement{min-height:102px;background:#0d151f;border-left:1px solid var(--line);display:flex;align-items:center;gap:12px;padding-block:13px}
+.statement small{align-self:start;letter-spacing:0;opacity:.8;font-size:11px}
+code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.48;color:#cad8e6}
+code b{color:#7cdfd5;font-weight:500}
+code i{color:var(--b);font-style:normal}
+.transport{padding:14px 22px;background:#111a24}
+.frame{gap:18px}
+.playbuttons{gap:4px}
+.playbuttons button{min-width:35px;color:#c0d0df}
+.playbuttons .primary{font-weight:650;color:#071d21;background:var(--a);min-width:104px;padding-inline:13px;margin-right:7px}
+.playbuttons .primary:hover{background:#a2f5eb;color:#0a2120}
+.primary svg{fill:currentColor}
+#next{background:#1f3042;color:white;padding:0 11px;border:1px solid #32465b}
+#next:hover{background:#2e4258}
+.meter{display:flex;gap:11px;align-items:center;flex:1}
+#progress{white-space:nowrap;min-width:65px;text-align:right;color:#bfd0df}
+input[type=range]{cursor:pointer;appearance:none;flex:1;min-width:0;background:linear-gradient(to right,var(--a) var(--pct),#324355 var(--pct)) center/100% 4px no-repeat;height:27px;margin:0;border:0}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;background:#edf7fc;border-radius:50%;box-shadow:0 0 0 3px #8296a333}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;background:#edf7fc;border:0;border-radius:50%}
+#speed{font:12px var(--mono);padding-inline:10px;background:#1a2633;color:#d7e2f0;border:1px solid #2c3b4b}
+.lower{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:16px;margin-top:16px}
+.sheet{border:1px solid var(--line);border-radius:13px;background:#101823;padding:18px 21px}
+.sheet h2{font-size:1rem;font-weight:600;letter-spacing:-.01em}
+.sheet h2 svg{margin-right:8px;color:var(--muted)}
+.view small{text-transform:none;letter-spacing:0;font-size:12px}
+.timeline{list-style:none;max-height:215px;overflow:auto;padding:0 6px 0 0;margin:11px -6px 0 0;scrollbar-width:thin;scrollbar-color:#354453 transparent}
+.event{width:100%;display:grid;grid-template-columns:22px 20px 1fr auto;gap:10px;align-items:center;text-align:left;padding:6px 9px;color:#c2cfdd;font-size:13px;font-weight:450}
+.event span:first-child{color:var(--muted);font:11px var(--mono)}
+.event .mono{font-size:11px;color:#9aadc0}
+.event .badge{font:600 11px var(--mono);border-radius:5px;text-align:center;background:#293342;color:#b9c9dc;line-height:20px}
+[data-who=A] .badge{color:var(--a);background:#1b3739}
+[data-who=B] .badge{color:var(--b);background:#342b47}
+.event[aria-current=step]{background:#203242;color:#fff;border-color:#354d61}
+.event.future{color:#8496a9}
+.event:hover{color:white}
+.result{border-bottom:1px solid #26313e;padding:11px 0;gap:8px}
+.result:last-of-type{border-bottom:none}
+.result button{min-height:28px;font-size:13px;justify-content:start;color:#cfdeef;text-align:left;padding-inline:4px}
+.result button svg{width:12px;height:12px;opacity:.72}
+.result.chosen button{color:var(--a)}
+.result .mono{text-align:right;font-size:12px}
+#rule{font-size:12.5px;color:#b3c2d3;line-height:1.55;padding:9px 4px 0}
+details{margin:18px 0 30px;font-size:13px;color:var(--muted);padding:0 4px}
+summary{justify-content:flex-start;gap:7px;font-weight:550;width:fit-content}
+summary::-webkit-details-marker{display:none}
+summary svg{transition:transform .2s}
+details[open] summary svg{transform:rotate(90deg)}
+details p{margin:9px 0;max-width:96ch;line-height:1.6}
+:lang(zh-Hant) small{font-size:12px}
+@media (max-width:1010px) {
+ .tools>div{flex:1;display:grid;gap:5px}.group button{padding-inline:7px;flex:1}
+ .tx{width:30%;padding:13px}.vault{padding:14px;width:28%}
+ .deck{padding:20px 2%}.ticket{padding:6px 11px}
+ .tx h2{font-size:14px}.mark{width:23px;height:23px}
+ .barcode{display:none}
+}
+@media (max-width:800px) {
+ .wrap{width:94%}.tools{display:grid;grid-template-columns:1fr;gap:10px}.tools>div{display:flex;gap:14px}.tools small{width:85px}.group{flex:1}
+ .intro{margin:23px 0 16px}.intro p{font-size:14px}.intro .link{display:none}
+ .deck{display:grid;grid-template-columns:1fr 1fr;gap:15px 11px;padding:14px}
+ .tx{width:100%;grid-row:2}.vault{width:100%;grid-row:1;grid-column:1/3;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:3px 14px;padding:11px 16px}
+ .vault .over{grid-row:1;grid-column:2}.vault .ledger{margin:0}.ticket{grid-row:1/4;grid-column:1;margin:0}.barcode{display:block}
+ .wire{display:none}
+ .trace{grid-template-columns:1fr}.trace>div{padding:13px 15px}#message{min-height:0}
+ .trace .statement{border-top:1px solid var(--line);border-left:0;min-height:63px;padding:10px 15px}
+ .caption{padding:11px 16px}.transport{padding:12px 14px}
+ .frame{flex-wrap:wrap;gap:5px}.meter{order:-1;min-width:100%}
+ .lower{grid-template-columns:1fr;gap:13px}.sheet{padding:15px}
+}
+@media (max-width:520px) {
+ .wrap{width:94%}.bar{min-height:50px}.brand small{display:none}.bar .action{gap:10px}.bar small{font-size:10px}
+ .intro{margin:19px 0 15px}.intro p{font-size:13px;margin-top:6px}
+ .tools>div{display:block}.tools small{display:none}.group button{font-size:12px;padding:0 4px;min-height:33px;gap:3px}.group svg{display:none}.tools{gap:6px;margin-bottom:10px}
+ .caption p{font-size:12px}.caption p svg{display:none}.caption{padding:10px 12px;gap:8px}.tag{font-size:11px;padding:4px 6px}
+ .deck{padding:10px;gap:10px 7px}.tx{padding:11px 9px}.vault{padding:9px 10px;gap:3px 10px}.vault h2{gap:5px;font-size:13px}.vault h2 svg{width:14px}
+ .tx h2{gap:5px;font-size:13px}.tx .mark{width:21px;height:21px;font-size:13px}.status{font-size:15px;margin:8px 0}
+ .over{gap:3px}.retry{padding-inline:3px;font-size:11px;gap:3px}.retry svg{display:none}
+ dt,dd,.ledger,.ledger b{font-size:11px}dl{gap:5px 0;padding-top:7px}
+ #count{font-size:38px}.ticket{gap:7px}.ticket .desc{font-size:12px}.barcode{display:none}
+ .trace .prompt{gap:7px}.trace h3{font-size:14px}#message{font-size:12px;margin-top:4px}
+ .trace>div{padding:11px 12px}.trace .statement{gap:6px;padding:10px 12px}.statement small{display:none}code{font-size:11.5px}
+ .transport{padding:7px 10px 11px}.playbuttons{gap:2px}.playbuttons .primary{min-width:77px;padding-inline:6px;margin-right:4px}.playbuttons button{min-width:30px;font-size:12px}#next{padding-inline:7px}
+ #speed{padding-inline:6px;font-size:11px}.event{gap:5px;font-size:12px;padding-inline:4px}.event .mono{font-size:10px}
+}
+@media(max-width:365px){.tx h2 .name{display:none}.playbuttons .primary{min-width:67px}.vault{grid-template-columns:.85fr 1fr}#next{padding-inline:4px}.event .mono{display:none}.event{grid-template-columns:20px 20px 1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10l13-7 13 7-13 7z" fill="#6de5da24"/><path d="m3 16 13 7 13-7M3 22l13 7 13-7"/></svg>NC-s <small>Data Lab</small></div>
+  <div class="action"><small><i class="dot"></i><span data-t="local"></span></small><button id="language">繁中</button></div>
+</div></header>
+<main class="wrap">
+  <div class="intro"><div><h1 data-t="title"></h1><p id="summary"></p></div>
+    <button class="link" id="jump"><span data-t="compare"></span><i data-icon="down"></i></button>
+  </div>
+  <div class="tools">
+    <div><small data-t="scenario"></small><div class="group" id="scenario" role="group">
+      <button data-scenario="race"><i data-icon="race"></i><span data-t="race"></span></button>
+      <button data-scenario="abort"><i data-icon="undo"></i><span data-t="abort"></span></button>
+      <button data-scenario="retry"><i data-icon="retry"></i><span data-t="retry"></span></button>
+    </div></div>
+    <div><small data-t="guard"></small><div class="group" id="guard" role="group">
+      <button data-mode="lock" data-t="lock"></button><button data-mode="version" data-t="version"></button><button data-mode="unsafe" data-t="unsafe"></button>
+    </div></div>
+  </div>
+  <section class="shell" id="lab">
+    <div class="caption"><p><i data-icon="info"></i><span id="strategy"></span></p><div class="tag" id="health"></div></div>
+    <div class="deck">
+      <article class="tx" id="A"></article>
+      <div id="wa" class="wire" aria-hidden="true"></div>
+      <article class="vault">
+        <div class="over"><h2><i data-icon="db"></i><span data-t="store"></span></h2><span class="mono" id="version"></span></div>
+        <div class="ticket"><b id="count"></b><div class="desc"><span data-t="left"></span><b>LOT 07</b></div><div class="barcode"></div></div>
+        <div class="ledger"><span><i data-icon="lock"></i><span data-t="owner"></span></span><b id="owner"></b></div>
+        <div class="ledger"><span><i data-icon="receipt"></i><span data-t="orders"></span></span><b id="orders"></b></div>
+      </article>
+      <div id="wb" class="wire" aria-hidden="true"></div>
+      <article class="tx" id="B"></article>
+    </div>
+    <div class="trace">
+      <div aria-live="polite" aria-atomic="true"><div class="prompt"><small id="actor"></small><h3 id="event"></h3></div><p id="message"></p></div>
+      <div class="statement"><small>SQL</small><code id="sql"></code></div>
+    </div>
+    <div class="transport">
+      <div class="frame">
+        <div class="playbuttons">
+          <button id="play" class="primary"></button>
+          <button id="reset" data-hint="reset"><i data-icon="reset"></i></button>
+          <button id="back" data-hint="back"><i data-icon="back"></i></button>
+          <button id="next"><span data-t="step"></span><i data-icon="next"></i></button>
+          <button id="end" data-hint="end"><i data-icon="end"></i></button>
+        </div>
+        <div class="meter"><input id="seek" type="range" min="0" value="0" data-hint="seek"><span id="progress" class="mono"></span></div>
+        <button id="speed"></button>
+      </div>
+    </div>
+  </section>
+  <div class="lower">
+    <section class="sheet">
+      <div class="view"><h2><i data-icon="log"></i><span data-t="timeline"></span></h2><small data-t="inspect"></small></div>
+      <ol class="timeline" id="events"></ol>
+    </section>
+    <section class="sheet" id="outcomes" tabindex="-1">
+      <div class="view"><h2><i data-icon="compare"></i><span data-t="compare"></span></h2><small data-t="finish"></small></div>
+      <div id="results"></div><p id="rule"></p>
+    </section>
+  </div>
+  <details><summary><i data-icon="chev"></i><span data-t="model"></span></summary><p data-t="model1"></p><p data-t="model2"></p><p data-t="model3"></p></details>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const paths={
+ down:'M5 9l7 7 7-7',race:'M3 5h3q3 0 6 7t6 7h3m-4-4 4 4-4 4M3 19h3q2 0 4-4m4-6q2-4 4-4h3m-4-4 4 4-4 4',
+ undo:'M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2',retry:'M3 4v6h6M3 10a9 9 0 1 1 1 7',reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7 M12 8v5l3 2',
+ db:'M3 6a9 3.5 0 1 1 18 0 9 3.5 0 1 1-18 0v12a9 3.5 0 0 0 18 0V6m-18 6a9 3.5 0 0 0 18 0',
+ info:'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18M12 11v5m0-9v.5',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2',
+ receipt:'M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 12h6',back:'M7 5v14m11-14-9 7 9 7z',next:'M17 5v14M6 5l9 7-9 7z',end:'M20 5v14M3 6l7 6-7 6zM11 6l7 6-7 6z',
+ play:'M6 4l13 8-13 8z',pause:'M6 5h3v14H6zm9 0h3v14h-3z',log:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
+ compare:'M4 20V9h3v11zM11 20V3h3v17zM18 20V6h3v14z',chev:'M9 5l7 7-7 7',wait:'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18M12 7v5l3 2',
+ arrow:'M4 12h16m-6-6 6 6-6 6',left:'M20 12H4m6-6-6 6 6 6',check:'m4 12 5 5L20 6'
+}
+const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
+document.querySelectorAll('i[data-icon]').forEach(e=>e.outerHTML=svg(e.dataset.icon))
+const labels={
+ title:['Transaction Playground','交易實驗室'],local:['Local simulation','本機模擬'],scenario:['Scenario','情境'],guard:['Strategy','策略'],
+ race:['Last ticket','最後一張票'],abort:['Write failure','寫入失敗'],retry:['Lost response','回應遺失'],
+ raceStory:['Two checkouts compete for the last ticket. Follow each read and write to see who gets it.','兩名買家同時搶購最後一張票。逐步追蹤訂單，看看誰能成功購票。'],
+ abortStory:['An error interrupts A before commit. Can B still buy the last ticket?','A 在提交前失敗，B 還能買到最後一張票嗎？'],
+ retryStory:['A’s order succeeds, but the reply gets lost. Replay the same request to recover the receipt.','A 的訂單已提交，但回應遺失。用相同識別碼重送請求，取回原有收據。'],
+ lock:['Row lock','列鎖定'],version:['Version check','版本檢查'],unsafe:['No guard','無防護'],
+ lockHint:['Read the ticket row with a lock. A second locking read must wait.','先鎖定票券資料列再讀取。其他買家須等候解鎖。'],
+ versionHint:['Read without locking. Write only if the version still matches and stock is available.','讀取時不鎖定。只有版本相符且仍有存貨，才能寫入。'],
+ unsafeHint:['Both buyers calculate stock from an earlier read. A later write can overwrite a newer value.','兩位買家根據先前讀取的數量計算庫存，較後寫入的舊資料可能覆蓋最新值。'],
+ store:['Inventory','庫存'],owner:['Row lock','持鎖者'],orders:['Receipts','收據數目'],left:['Available','餘票'],free:['Free','空閒'],
+ key:['Request key','請求識別碼'],read:['Read','讀取'],write:['Pending stock','暫存庫存'],receipt:['Receipt','收據'],
+ retryAction:['Retry','重試'],retryHint:['Retry after both checkouts finish','兩筆交易結束後重試'],retryReady:['Repeat the request with the same key','用相同識別碼重試此交易'],
+ play:['Play','播放'],replay:['Replay','重播'],pause:['Pause','暫停'],reset:['Reset scenario','重設情境'],back:['Previous event','上一步'],step:['Step','下一步'],end:['Jump to outcome','跳至結果'],seek:['Move through the transaction log','移至交易紀錄中的指定步驟'],speed:['Change playback speed','調整播放速度'],
+ timeline:['Event log','交易紀錄'],inspect:['Select a step','點選步驟'],compare:['Compare outcomes','比較結果'],finish:['At completion','最終狀態'],
+ ready:['Ready','準備就緒'],opened:['In transaction','交易開始'],readStock:['Read stock','已讀取庫存'],waiting:['Waiting for lock','等候解鎖'],pending:['Write staged','暫存寫入'],reserved:['Receipt staged','暫存收據'],done:['Committed','已提交'],lost:['Reply lost','回應遺失'],failed:['Rolled back','已回滾'],sold:['Sold out','售罄'],conflict:['Version conflict','版本衝突'],reused:['Receipt reused','沿用收據'],
+ healthy:['In balance','庫存相符'],broken:['Oversold','超賣'],unsafeRisk:['Race risk','超賣風險'],one:['1 receipt','1 張收據'],two:['2 receipts','2 張收據'],staged:['Pending','暫存'],
+ rule:['One ticket is available at the start. Stock plus committed receipts should always total one. Choose a strategy above to inspect its final state.','初始 1 張票應等於餘票加已提交收據數量。選取上方任一策略以查看最終狀態。'],
+ problem:['Stock reads zero, but both buyers have receipts. The second writer subtracted from a stale value. Select Row lock to compare.','庫存為零，但兩位買家都有收據。第二位買家根據舊值扣減庫存。選取「列鎖定」比較結果。'],
+ abortRule:['A releases the lock without changing stock or the version. All three strategies let B succeed in this schedule. Try Last ticket to expose the race.','A 釋放鎖定後，庫存與版本保持原值。此情境中 B 均能成功。試試「最後一張票」查看競爭問題。'],
+ retryRule:['Reusing the same request key prevents a duplicate sale on retry. A stock check still matters when different buyers compete.','相同識別碼防止同一請求重複下單。若要避免不同買家超賣，還須保護庫存。'],
+ model:['How this model works','模擬原理與限制'],
+ model1:['Each run uses one synthetic stock row, two independent checkout requests and a deterministic order of events. The display shows committed stock. Uncommitted values stay in the buyer’s card. The row version increments on each committed update.','每次模擬使用一筆虛構庫存資料、兩個獨立購票請求和固定事件順序。中間只顯示已提交的庫存，買家卡片則顯示尚未提交的值。每次提交更新，版本便會遞增。'],
+ model2:['The model follows PostgreSQL-style READ COMMITTED behaviour on one row. Each update locks out other writers. Waiting writers recheck their conditions after the lock is released. Even the No guard strategy takes a write lock, but it writes the client’s saved quantity without checking stock again.','此單一資料列模型採用類似 PostgreSQL READ COMMITTED 的行為。更新取得排他列鎖，等待中的寫入會在解鎖後重新檢查條件。「無防護」仍有寫入鎖，但直接採用客戶端先前計算的數量。'],
+ model3:['Receipt keys are unique. Retries are serial and reuse any committed receipt for the same key. The model does not cover simultaneous retries of the same key, network timing or external payments. SQL is illustrative and runs only as a JavaScript simulation.','每張收據的請求識別碼均為唯一值。重試依序執行，並沿用同一識別碼的已提交收據。此模型不涵蓋同一識別碼同時重試、網絡時序或外部付款。SQL 只作說明，所有行為均以 JavaScript 模擬。']
+}
+let zh=/^zh/i.test(navigator.language),scenario='race',mode='lock',extra=[],position=0,frames=[],timer=null,rate=1
+const t=k=>labels[k][+zh]
+const requestKey=w=>'REQ-0'+(w==='A'?1:2)
+const fresh=()=>({status:'ready',seen:null,stage:null,receipt:null})
+// Deterministic single-row MVCC model. Each snapshot contains only plain values.
+function simulate(policy,story,retries=[]){
+ const s={A:fresh(),B:fresh(),stock:1,v:0,owner:null,receipts:{}},events=[]
+ const readSQL="SELECT qty, version FROM stock\nWHERE lot = 7"+(policy==='lock'?' FOR UPDATE':'')+";"
+ function emit(who,op,title,body,sql){
+  events.push({who,op,title,body,sql,state:JSON.parse(JSON.stringify(s))})
+ }
+ function begin(w){
+  s[w]=fresh();s[w].status='opened'
+  emit(w,'BEGIN',['Open checkout','開始購票'],['No receipt exists for '+requestKey(w)+'. Start a new transaction for one ticket.',requestKey(w)+' 尚未有收據，開啟新交易購買一張票。'],"BEGIN;\nSELECT id FROM receipts WHERE req_key = '"+requestKey(w)+"';")
+ }
+ function wait(w,op,sql){
+  if(!s.owner||s.owner===w)return false
+  s[w].status='waiting'
+  emit(w,op,['Wait for the row','等候資料列解鎖'],[s.owner+' holds the row lock. This statement is blocked until that transaction ends.',s.owner+' 仍持有列鎖。此語句須等候該交易結束。'],sql)
+  return true
+ }
+ function read(w){
+  if(policy==='lock'){
+   if(wait(w,'WAIT',readSQL))return
+   s.owner=w
+  }
+  s[w].seen={qty:s.stock,v:s.v};s[w].status='readStock'
+  emit(w,'SELECT',policy==='lock'?['Lock and read','鎖定並讀取庫存']:['Read inventory','讀取庫存'],
+   [w+' sees '+s.stock+' available at version '+s.v+'. '+(policy==='lock'?'The row stays locked until commit or rollback.':'This read takes no row lock.'),
+    w+' 讀到版本 '+s.v+' 的餘票為 '+s.stock+'。'+(policy==='lock'?'提交或回滾前仍持有列鎖。':'讀取時不持有列鎖。')],readSQL)
+  if(!s.stock){
+   s.owner=null;s[w].status='sold'
+   emit(w,'ROLLBACK',['No tickets left','已無餘票'],['The latest committed stock is zero. End this attempt without issuing a receipt.','已提交的庫存為零，結束交易，不發出收據。'],'ROLLBACK;')
+  }
+ }
+ function write(w){
+  const lane=s[w],seen=lane.seen
+  const guard=policy==='version'?' AND version = '+seen.v+' AND qty > 0':''
+  const sql='UPDATE stock SET qty = '+(policy==='unsafe'?seen.qty-1:'qty - 1')+', version = version + 1\nWHERE lot = 7'+guard+';'
+  if(wait(w,'WAIT',sql))return
+  if(policy==='version'&&(seen.v!==s.v||s.stock<1)){
+   lane.status='conflict'
+   emit(w,'ROLLBACK',['Reject stale write','拒絕舊版本寫入'],['The update matched no rows. Version '+seen.v+' is now '+s.v+'. Roll back and retry with a fresh read.', '更新沒有命中任何資料列。版本已從 '+seen.v+' 變成 '+s.v+'。請回滾後重新讀取。'],sql+'\nROLLBACK;')
+   return
+  }
+  s.owner=w
+  lane.stage=(policy==='unsafe'?seen.qty:s.stock)-1;lane.status='pending'
+  const stale=policy==='unsafe'&&seen.v!==s.v
+  emit(w,'UPDATE',stale?['Overwrite from a stale read','根據舊資料覆寫']:['Stage stock change','暫存庫存變更'],
+   stale?['B writes the client value 0 over the current 0. No condition guards the last ticket.','B 以客戶端計算的 0 覆蓋目前的 0。這次寫入沒有檢查是否尚有餘票。']:
+   ['Only '+w+' sees the proposed stock of '+lane.stage+'. Committed inventory has not changed yet.', '只有 '+w+' 可見暫存庫存 '+lane.stage+'，已提交的庫存仍未改變。'],sql)
+ }
+ function finish(w,fail=false,lose=false){
+  const lane=s[w]
+  if(lane.stage===null)return
+  const id='R-'+(w==='A'?'101':'102')
+  lane.status='reserved';lane.receipt='staged'
+  emit(w,'INSERT',['Stage receipt','暫存收據'],['The receipt and stock update belong to one transaction. They will commit or roll back together.','收據與庫存更新屬同一筆交易，須一同提交或回滾。'],"INSERT INTO receipts (id, req_key, lot)\nVALUES ('"+id+"', '"+requestKey(w)+"', 7);")
+  s.owner=null
+  if(fail){
+   lane.status='failed';lane.stage=null;lane.receipt=null
+   emit(w,'ROLLBACK',['Abort both changes','撤銷兩項變更'],['A simulated error before commit discards the receipt and stock update. B can continue.','提交前發生模擬錯誤，收據與庫存變更均已取消。B 可以繼續。'],'ROLLBACK;')
+   return
+  }
+  s.stock=lane.stage;s.v++;s.receipts[w]=id
+  lane.stage=null;lane.status=lose?'lost':'done';lane.receipt=lose?'?':id
+  const over=Object.keys(s.receipts).length>1
+  emit(w,'COMMIT',lose?['Committed, reply lost','已提交，回應遺失']:over?['Two receipts for one ticket','一張票出現兩張收據']:['Publish both changes','提交兩項變更'],
+   lose?['The commit succeeded, but A did not receive the reply. The receipt is durable in the model.','提交成功，但 A 沒有收到回應。模擬資料庫已保存收據。']:
+   over?['B commits a second sale. Both checkouts succeeded even though only one ticket existed.','B 提交第二筆銷售。原本只有一張票，兩位買家卻都成功。']:
+   [w+' owns the ticket. The stock update and receipt '+id+' become visible together and the lock is released.', w+' 成功購票。庫存與收據 '+id+' 同時生效，列鎖已釋放。'],'COMMIT;')
+ }
+ function retry(w){
+  const id=s.receipts[w]
+  if(id){
+   s[w]={...fresh(),status:'reused',receipt:id}
+   emit(w,'REPLAY',['Return the existing receipt','取回原有收據'],['The key '+requestKey(w)+' already maps to '+id+'. Return it without another inventory update.',requestKey(w)+' 已對應收據 '+id+'，直接回傳，無須再扣庫存。'],"SELECT id FROM receipts WHERE req_key = '"+requestKey(w)+"';")
+  }else{
+   begin(w);read(w)
+   if(s[w].status==='readStock'){write(w);finish(w)}
+  }
+ }
+ emit('S','INIT',['One ticket available','僅餘一張票'],['Use Step to inspect each statement, or Play to run the scenario. Both buyers request one ticket.','兩位買家各要一張票。按「下一步」檢查個別語句，或按「播放」執行整個情境。'],"SELECT qty, version FROM stock WHERE lot = 7;")
+ begin('A');begin('B');read('A');read('B');write('A')
+ if(policy!=='lock')write('B')
+ finish('A',story==='abort',story==='retry')
+ if(policy==='lock')read('B')
+ if(s.B.status!=='sold'){write('B');finish('B')}
+ if(story==='retry')retry('A')
+ retries.forEach(retry)
+ return events
+}
+
+const buyers=['A','B']
+const pad=i=>String(i).padStart(2,'0')
+const text=(id,str)=>{$(id).textContent=str}
+function initPanel(){
+ document.documentElement.lang=zh?'zh-Hant':'en'
+ document.title=t('title')+' · NC-s'
+ document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t))
+ document.querySelectorAll('[data-hint]').forEach(e=>{
+  e.title=t(e.dataset.hint);e.setAttribute('aria-label',e.title)
+ })
+ for(const group of ['scenario','guard'])$(group).setAttribute('aria-label',t(group))
+ text('language',zh?'English':'繁中')
+ $('language').lang=zh?'en':'zh-Hant'
+ for(const w of buyers){
+  $(w).innerHTML='<div class="over"><h2><span class="mark">'+w+'</span><span class="name">'+
+   (w==='A'?'Mira':'Noah')+'</span></h2><button class="retry" id="'+w+'retry">'+svg('retry')+
+   t('retryAction')+'</button></div><div class="status" id="'+w+'status"></div><dl>'+
+   ['key','read','write','receipt'].map(k=>'<dt>'+t(k)+'</dt><dd id="'+w+k+'"></dd>').join('')+'</dl>'
+  text(w+'key',requestKey(w))
+  $(w+'retry').setAttribute('aria-label',t('retryAction')+' '+requestKey(w))
+  $(w+'retry').onclick=()=>{
+   if(position!==frames.length-1)return
+   extra.push(w)
+   rebuild()
+   seek(frames.length-1)
+  }
+ }
+}
+function rebuild(){
+ frames=simulate(mode,scenario,extra)
+ $('seek').max=frames.length-1
+ document.querySelectorAll('[data-mode]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.mode===mode))
+ document.querySelectorAll('[data-scenario]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.scenario===scenario))
+ text('summary',t(scenario+'Story'))
+ text('strategy',t(mode+'Hint'))
+ $('events').innerHTML=frames.map((f,i)=>
+  '<li><button class="event" data-who="'+f.who+'" data-step="'+i+'"><span>'+pad(i)+'</span><span class="badge">'+
+  f.who+'</span><span>'+f.title[+zh]+'</span><span class="mono">'+f.op+'</span></button></li>').join('')
+ $('results').innerHTML=['lock','version','unsafe'].map(p=>{
+  const result=simulate(p,scenario).at(-1).state
+  const won=Object.keys(result.receipts)
+  const broken=result.stock+won.length!==1
+  return '<div class="result '+(p===mode?'chosen':'')+'"><button data-show="'+p+'">'+t(p)+svg('chev')+
+   '</button><span class="mono" data-tone="'+(broken?'bad':'good')+'">'+won.join(' + ')+' · '+
+   t(won.length===2?'two':'one')+'</span></div>'
+ }).join('')
+ text('rule',t(scenario==='abort'?'abortRule':scenario==='retry'?'retryRule':mode==='unsafe'?'problem':'rule'))
+}
+function display(){
+ const f=frames[position],s=f.state,last=frames.length-1,finished=position===last
+ const issued=Object.keys(s.receipts).length
+ const broken=s.stock+issued!==1
+ const risk=mode==='unsafe'&&s.A.seen?.qty===1&&s.B.seen?.qty===1&&
+  ['readStock','pending','waiting','reserved'].includes(s.B.status)&&s.A.status!=='failed'
+ $('health').dataset.tone=broken?'bad':risk?'warn':''
+ text('health',t(broken?'broken':risk?'unsafeRisk':'healthy'))
+ text('count',s.stock)
+ $('count').parentNode.dataset.empty=s.stock===0
+ text('version','v'+s.v)
+ text('owner',s.owner||t('free'))
+ text('orders',issued)
+ for(const w of buyers){
+  const lane=s[w],status=lane.status
+  $(w).dataset.active=f.who===w
+  text(w+'status',t(status))
+  $(w+'status').dataset.tone=['waiting','conflict','lost'].includes(status)?'warn':
+   status==='failed'?'bad':['done','reused'].includes(status)?'good':''
+  text(w+'read',lane.seen?lane.seen.qty+' · v'+lane.seen.v:'—')
+  text(w+'write',lane.stage??'—')
+  text(w+'receipt',lane.receipt==='staged'?t('staged'):lane.receipt||'—')
+  const retry=$(w+'retry')
+  retry.disabled=!finished
+  retry.title=t(finished?'retryReady':'retryHint')
+  const wire=$('w'+w.toLowerCase())
+  const flow=status==='waiting'?'wait':s.owner===w?'lock':''
+  wire.dataset.flow=flow
+  wire.innerHTML='<b>'+svg(flow||(s.receipts[w]?'check':w==='A'?'arrow':'left'))+'</b>'
+ }
+ text('actor',f.who==='S'?'SYS':'TX '+f.who)
+ $('actor').dataset.who=f.who
+ text('event',f.title[+zh])
+ text('message',f.body[+zh])
+ // Only fixed SQL in the model is displayed. Escape text before highlighting.
+ $('sql').innerHTML=f.sql.replaceAll('&','&amp;').replaceAll('<','&lt;')
+  .replace(/\b(UPDATE|SELECT|FROM|WHERE|FOR|BEGIN|SET|COMMIT|ROLLBACK|INSERT|INTO|VALUES|AND)\b/g,'<b>$1</b>')
+  .replace(/'[^']*'/g,'<i>$&</i>')
+ $('seek').value=position
+ $('seek').style.setProperty('--pct',position/last*100+'%')
+ text('progress',pad(position)+' / '+pad(last))
+ $('play').innerHTML=svg(timer?'pause':'play')+t(timer?'pause':finished?'replay':'play')
+ $('back').disabled=position===0
+ $('end').disabled=$('next').disabled=finished
+ text('speed',rate+'×')
+ $('speed').title=t('speed')
+ $('speed').setAttribute('aria-label',t('speed')+' '+rate+'×')
+ const list=$('events')
+ const buttons=list.querySelectorAll('button')
+ buttons.forEach((e,i)=>{
+  e.classList.toggle('future',i>position)
+  if(i===position)e.setAttribute('aria-current','step')
+  else e.removeAttribute('aria-current')
+ })
+ const active=buttons[position].getBoundingClientRect(),bounds=list.getBoundingClientRect()
+ if(active.top<bounds.top)list.scrollTop+=active.top-bounds.top
+ else if(active.bottom>bounds.bottom)list.scrollTop+=active.bottom-bounds.bottom
+}
+function pause(){clearInterval(timer);timer=null}
+function seek(i){
+ pause()
+ position=Math.max(0,Math.min(i,frames.length-1))
+ display()
+}
+function run(){
+ if(position===frames.length-1)position=0
+ timer=setInterval(()=>{
+  position++
+  if(position===frames.length-1)pause()
+  display()
+ },1650/rate)
+ display()
+}
+function load(atEnd=false){
+ extra=[]
+ rebuild()
+ seek(atEnd?frames.length-1:0)
+}
+$('play').onclick=()=>timer?seek(position):run()
+$('reset').onclick=()=>load()
+$('back').onclick=()=>seek(position-1)
+$('next').onclick=()=>seek(position+1)
+$('end').onclick=()=>seek(frames.length-1)
+$('seek').oninput=e=>seek(Number(e.target.value))
+$('speed').onclick=()=>{
+ rate=rate===1 ? 2 : rate===2 ? 0.5 : 1
+ if(timer){pause();run()}else display()
+}
+$('events').onclick=e=>{
+ const btn=e.target.closest('[data-step]')
+ if(btn)seek(+btn.dataset.step)
+}
+$('jump').onclick=()=>{$('outcomes').focus();$('outcomes').scrollIntoView({block:'nearest'})}
+$('results').onclick=e=>{
+ const btn=e.target.closest('[data-show]')
+ if(!btn)return
+ mode=btn.dataset.show
+ load(true)
+ $('play').focus({preventScroll:true})
+ $('lab').scrollIntoView({block:'nearest'})
+}
+$('language').onclick=()=>{zh=!zh;initPanel();rebuild();display()}
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.onclick=()=>{mode=btn.dataset.mode;load()})
+document.querySelectorAll('[data-scenario]').forEach(btn=>btn.onclick=()=>{scenario=btn.dataset.scenario;load()})
+initPanel()
+load()
+</script>
+</body>
+</html>
