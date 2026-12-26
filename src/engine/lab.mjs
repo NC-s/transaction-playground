@@ -12,7 +12,7 @@ export const scenarios = {
   'write-failure': {options:saleModes, kind:'abort', start:'lock'},
   payment: {options:saleModes, kind:'payment', start:'atomic'},
   'lost-response': {options:saleModes, kind:'retry', start:'version'},
-  compensation: {options:['refund-lost','refund-failed','refund-ok','refund-short','capture-gap'],run:compensation},
+  compensation: {options:['refund-lost','refund-failed','refund-ok','refund-short'],run:compensation},
   concurrent: {options:['match','mismatch','takeover','newkey'], run:concurrent},
   deadlock: {options:['cycle','ordered'], run:deadlock},
   isolation: {options:['rc','rr','serial'], run:isolation},

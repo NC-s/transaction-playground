@@ -27,7 +27,7 @@ A schedule returns an ordered array. Each event contains an actor, operation, bi
 - A connection keeps its last observation separately. This lets the view show an old snapshot alongside a newer committed value.
 - In the overlapping request exercise, claims represent uncommitted key ownership. A committed request stores the receipt and fare together. A rollback frees the key.
 - In the audit, the centre card shows row locks for lots 7 and 8. A wait points from the blocked connection to the holder. Two opposite waits form the cycle.
-- In the Before save variant, the worker first recovers an unlinked charge by looking up the provider record by order ID. The compensation exercise commits the order, amount, stable refund key and charge reference before attempting inventory changes. After rollback a separate commit records the cancellation. A crash drops the in-memory task. Restart brings the worker online with an empty queue. The scan reconstructs the task only from a paid, cancelled order, checks for a receipt and a prior job, then inserts one job keyed by charge. The provider ledger is keyed independently by refund key.
+- The compensation exercise commits the order, amount, stable refund key and charge reference before attempting inventory changes. After rollback a separate commit records the cancellation. A crash drops the in-memory task. Restart brings the worker online with an empty queue. The scan reconstructs the task only from a paid, cancelled order, checks for a receipt and a prior job, then inserts one job keyed by charge. The provider ledger is keyed independently by refund key.
 - A crashed or restarted run ends at that event. Explicit recovery extends the schedule with the scan, queue, delivery and reconciliation. A completed recovery replay retains each of those steps.
 
 The view precomputes a run. Playback, seeking and language switching select snapshots without executing SQL. A completed checkout can append another request by rebuilding the schedule with the retry list. Switching scenarios or strategies clears those attempts. The active comparison row uses the end of the actual run, including appended attempts or a halted worker. Other rows show the default schedules for their strategies. The isolation comparison reads the first two SELECT events and the final observation separately, preserving an intervening SQLSTATE 40001.
@@ -36,13 +36,13 @@ Shared settings contain validated inputs to the scheduler and a bounded cursor. 
 
 ## Offline bundle
 
-Run `node build.mjs` after changes and `node build.mjs --check` before distributing the single page. The build concatenates local modules in dependency order inside one strict function, appends the tour script and inlines CSS. Keep named imports on one line, use declaration exports and avoid duplicate top-level names. Register new source modules in the build list. The build also bundles the plain text of the saved PostgreSQL run in `docs/postgres-17.txt`. The build has no package dependencies.
+Run `node build.mjs` after changes and `node build.mjs --check` before distributing the single page. The build concatenates local modules in dependency order inside one strict function, appends the tour script and inlines CSS. Keep named imports on one line, use declaration exports and avoid duplicate top-level names. Register new source modules in the build list. The build has no package dependencies.
 
 ## Verification layers
 
 | Command | Scope |
 | --- | --- |
-| `node --test tests/engine.test.mjs` | Checks all 32 configurations and 12 ordered strategy pairs, independent snapshots, bilingual event content, stock conservation, exception paths, worker recovery gates, bounded share inputs and released locks. |
+| `node --test tests/engine.test.mjs` | Checks all 31 configurations and 12 ordered strategy pairs, independent snapshots, bilingual event content, stock conservation, exception paths, worker recovery gates, bounded share inputs and released locks. |
 | `node --test tests/browser.test.mjs` | Uses Playwright and Chromium for the built page, both languages, time controls, sharing, clipboard denial, stopped and completed refund replays, isolation summaries and phone layouts. |
 | `python3 tests/postgres.py` | Uses independent sessions in a disposable PostgreSQL cluster. Confirms real blocking through `pg_blocking_pids`, then checks committed results, conflicts and recovery. |
 

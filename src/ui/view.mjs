@@ -139,8 +139,8 @@ function displayVault(s) {
  }
  if(s.payment){
   const p=s.payment,net=p.captured-p.refunded
-  const due=net>0 && s.intent.cancelled
-  const status=['unlinked','located'].includes(s.A.status)?s.A.status:s.A.status==='manualReview'?'manualReview':p.reconciled?'reconciled':p.refund?'review':due?'outstanding':net?'paid':'ready'
+  const due=net>0 && s.A.stage===null && s.A.status!=='paid'
+  const status=s.A.status==='manualReview'?'manualReview':p.reconciled?'reconciled':p.refund?'review':due?'outstanding':net?'paid':'ready'
   const formula=t('cashFlow')+' · $'+p.captured+' − $'+p.refunded+' = $'+net+' · '+t('left')+' '+s.stock
   badge(status,due?'bad':p.refund&&!p.reconciled?'warn':'','$'+net,!net,'USD',Object.keys(s.refunds).length,issued,formula)
  } else if(s.roster) {
@@ -241,7 +241,7 @@ function rebuild(){
   if(mode===btn.dataset.mode)return
   if(compare===btn.dataset.mode)compare=mode
   mode=btn.dataset.mode
-  reset((inspecting || mode==='capture-gap')?'decision':position===frames.length-1?'last':'start')
+  reset(inspecting?'decision':position===frames.length-1?'last':'start')
   $('guard').querySelector('[aria-pressed=true]').focus({preventScroll:true})
  })
  text('summary',t(kind+'Story'))
@@ -269,13 +269,7 @@ function display(){
 }
 function displayRecovery(f,s){
  const job=s.jobs[s.intent.charge]
- const p=s.payment
- const headline=p.attempts+' '+t(p.attempts===1?'sentOnce':'sent')+'  ·  '+t('refundOnce')+'  ·  '+t('net')+' $'+(p.captured-p.refunded)
- text('strategy',p.reconciled?headline:t(f.op==='CRASH'?'crashHint':f.op==='RESTART'?'restartHint':mode+'Hint'))
- $('lab').dataset.reconciled=p.reconciled
- text('providerState',p.refund||p.charge||'—')
- $('providerState').dataset.tone=p.refund?(p.refunded===p.captured?'good':'warn'):''
-
+ text('strategy',t(f.op==='CRASH'?'crashHint':f.op==='RESTART'?'restartHint':mode+'Hint'))
  text('intentState',s.intent.order+' · '+(s.intent.charge||'—'))
  text('workerState',t(s.worker))
  $('workerState').dataset.tone=s.worker==='offline'?'bad':'good'
@@ -347,7 +341,7 @@ function displaySingle(f,s,finished) {
   wire.dataset.flow=flow
   wire.innerHTML='<b>'+svg(flow||(['done','reused'].includes(status)?'check':w==='A'?'arrow':'left'))+'</b>'
  }
- text('syntax',['CRASH','RESTART','PRESAVE'].includes(f.op)?t('process'):s.payment && ['LOOKUP','CAPTURE','SEND','RETRY','TIMEOUT','503','REFUND','REPLAY'].includes(f.op)?'API':'SQL')
+ text('syntax',['CRASH','RESTART'].includes(f.op)?t('process'):s.payment && ['CAPTURE','SEND','RETRY','TIMEOUT','503','REFUND','REPLAY'].includes(f.op)?'API':'SQL')
  const workerStep=['CRASH','RESTART','SCAN','QUEUE','SEND','RETRY','RECONCILE','REVIEW'].includes(f.op)
  text('actor',s.payment?t(workerStep?'process':f.who==='A'?'worker':'provider'):f.who==='S'?'SYS':'TX '+f.who)
  $('actor').dataset.who=f.who
@@ -362,17 +356,10 @@ function displayControls(last,finished){
  $('seek').value=position
  $('seek').setAttribute('aria-valuetext',position+' / '+last+' · '+(frames[position].pair?frames[position].pair.map(p=>p.frame.title[+zh]).join(' / '):frames[position].title[+zh]))
  $('seek').style.setProperty('--pct',position/last*100+'%')
- // A halted audit is a prefix. Only a deliberate operator action can extend it.
- const halted=finished && ['CRASH','RESTART'].includes(frames[position].op)
- const restart=frames[position].op==='CRASH'
- text('progress',halted?t(restart?'stopped':'scanDue'):pad(position)+' / '+pad(last))
- $('next').dataset.gate=halted?(restart?'restart':'recover'):''
- text('nextLabel',halted?t(restart?'resumeAction':'scanAction'):t('step'))
- if(halted)$('seek').setAttribute('aria-valuetext',t(restart?'stopped':'scanDue')+' · '+frames[position].title[+zh])
+ text('progress',pad(position)+' / '+pad(last))
  $('play').innerHTML=svg(timer?'pause':'play')+t(timer?'pause':finished?'replay':'play')
  $('back').disabled=position===0
- $('end').disabled=finished
- $('next').disabled=finished && !halted
+ $('end').disabled=$('next').disabled=finished
  text('speed',rate+'×')
  $('speed').title=t('speed')
  $('speed').setAttribute('aria-label',t('speed')+' '+rate+'×')
@@ -407,12 +394,7 @@ function run(){
 $('play').onclick=()=>timer?seek(position):run()
 $('reset').onclick=()=>reset('start')
 $('back').onclick=()=>seek(position-1)
-$('next').onclick=()=>{
- const gate=$('next').dataset.gate
- if(!gate)return seek(position+1)
- $(gate).click()
- $('recovery').scrollIntoView({block:'nearest'})
-}
+$('next').onclick=()=>seek(position+1)
 $('end').onclick=()=>seek(frames.length-1)
 $('seek').oninput=e=>seek(Number(e.target.value))
 $('speed').onclick=()=>{

@@ -463,7 +463,7 @@ main h1#labTitle {
 
 /* Follow the same charge from the saved order to the refund job. */
 #recovery{display:flex;align-items:center;gap:16px;padding:11px 22px;background:#101f2b;border-bottom:1px solid var(--line)}
-#recovery dl{border:0;padding:0;grid-template-columns:1.55fr 1.2fr 1fr 1fr;flex:1;max-width:810px;gap:24px}
+#recovery dl{border:0;padding:0;grid-template-columns:1.3fr 1fr 1fr;flex:1;max-width:640px;gap:8px}
 #recovery dt{font-size:12px}
 #recovery dd{margin-top:4px;justify-self:start;line-height:1.4;font-weight:550}
 .recovery-actions{margin-left:auto}
@@ -479,15 +479,18 @@ main h1#labTitle {
 #lab[data-scenario=compensation] .tx dd{white-space:nowrap}
 @media(max-width:800px){
  #recovery{padding:11px 16px;scroll-margin-top:8px}
+ #recovery dl{gap:5px}
  .recovery-actions button{min-height:40px;padding-inline:9px}
  .tx .retry{min-height:32px}
  .event,.result button{min-height:40px}
  #lab[data-scenario=compensation] .trace .statement{min-height:84px}
 }
 @media(max-width:620px){
- #recovery{padding:10px 12px}
+ #recovery{display:grid;grid-template-columns:minmax(0,1fr);padding:10px 12px;gap:8px}
+ #recovery dl{grid-template-columns:1.35fr .9fr 1fr}
  #recovery dt,#recovery dd{font-size:clamp(10px,2.9vw,12px)}
- .recovery-actions button{font-size:13px}
+ .recovery-actions{margin:0}
+ .recovery-actions button{width:100%;font-size:13px}
  .view{gap:8px;flex-wrap:wrap}
  .result{flex-wrap:wrap;gap:0 6px;padding:6px 0}
  .result .mono{margin-left:auto}
@@ -502,36 +505,4 @@ main h1#labTitle {
  button:enabled:active:not(.event){transform:scale(.97)}
  @keyframes tx-focus{50%{transform:scale(1.07);box-shadow:0 0 12px color-mix(in srgb,var(--t) 32%,transparent)}}
  @keyframes waiting{to{background-position:9px 0}}
-}
-
-/* The durable order, refund queue, worker and provider have independent state. */
-#lab[data-scenario=compensation][data-reconciled=true] #strategy{font-weight:650;color:var(--ok);font-variant-numeric:tabular-nums}
-#recovery dl>div{position:relative}
-#recovery dl>div+div::before{content:"→";position:absolute;top:50%;left:-22px;transform:translateY(-50%);color:#648799}
-#next:not([data-gate=""]){color:var(--warn);border-color:#866539}
-#next:not([data-gate=""]) svg{display:none}
-.meter:has(input) #progress{font-variant-numeric:tabular-nums}
-.frame:has(#next:not([data-gate=""])) #progress{color:var(--warn)}
-@media(max-width:880px){
- #recovery{display:grid;grid-template-columns:1fr;gap:8px}
- #recovery dl{gap:18px}
- #recovery dl>div+div::before{left:-16px}
- .recovery-actions{margin:0}
- .recovery-actions button{width:100%}
-}
-@media(max-width:600px){
- #recovery dl{grid-template-columns:1.3fr 1fr .9fr .94fr;gap:12px}
- #recovery dl>div+div::before{left:-12px;font-size:11px}
- #recovery dd{overflow-wrap:anywhere}
- #guard[data-size="5"]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
- #guard[data-size="5"] button{min-width:0;overflow-wrap:anywhere}
-}
-@media(max-width:425px){
- #guard[data-size="5"] button{font-size:11px;padding-inline:1px}
- #recovery dl{grid-template-columns:1.2fr 1fr .9fr 1fr}
-}
-@media(max-width:370px){
- #recovery dl{grid-template-columns:1.56fr 1.1fr .92fr .95fr}
- #recovery dl>div+div::before{top:7px}
- #intentState{letter-spacing:-.02em;text-wrap:balance}
 }

@@ -1,20 +1,14 @@
 # Transaction Playground
 
-A customer paid $40 but received no ticket. The worker crashed before it could queue a refund. Can you recover the money if the provider also loses its reply?
-
-[Resume the failed checkout](https://nc-s.github.io/transaction-playground/?scenario=compensation&strategy=refund-lost&recovery=crashed&step=5) · [繁體中文](https://nc-s.github.io/transaction-playground/?lang=zh-Hant&scenario=compensation&strategy=refund-lost&recovery=crashed&step=5) · [All experiments](https://nc-s.github.io/transaction-playground/)
-
-![Reconciliation after two refund requests with the same key. The provider recorded one refund and the net charge is zero.](docs/refund.webp)
-
-**Two requests, one refund, $0 net charge.** The order retains the original charge and refund key. The worker checks the provider’s saved result before closing the job. The browser simulates payments. A separate [PostgreSQL 17.12 test report](docs/postgres-17.txt) records 21 passing checks, including five payment recovery checks across independent database sessions. Select **PostgreSQL · 21 passed** in the demo to inspect the saved output.
+Two buyers each have a receipt for the last ticket. Inventory says zero. Which statement let the second sale through?
 
 Open **index.html** directly in a modern browser. The page runs offline with fictional data and needs no installation, server or database. Switch between English and 繁體中文 at any step.
 
-Choose **30s tour** to follow the rollback, crash, recovery scan, lost response and reconciliation. **Engineering notes** explains the design and its limits. Press **?** for keyboard help. Outside form controls, use **Space** to play or pause, **←** and **→** to step, **D** to inspect the turning point and **R** to reset.
+Choose **30s tour** to follow a paired sale and a recovered payment. **Engineering notes** explains the design and its limits. Press **?** for keyboard help. Outside form controls, use **Space** to play or pause, **←** and **→** to step, **D** to inspect the turning point and **R** to reset.
 
 Press **T** to start the tour, **N** for engineering notes or **L** to copy the current setup. During the tour, use **Space** to pause or resume, **←** and **→** to move between steps and **Esc** to exit. Select **Keyboard shortcuts** to disable page shortcuts. The tour runs on the actual controls and leaves the example open for editing.
 
-## Explore the default last-ticket example
+## First run
 
 1. The page opens on the completed **Last ticket** run with **No guard**. Check the two receipt IDs. With one ticket at the start, remaining stock plus committed receipts should equal one.
 2. Select **Inspect turning point**. Both buyers read one, then B waits for A to commit. B still writes the zero calculated from the old read.
@@ -26,10 +20,6 @@ Press **T** to start the tour, **N** for engineering notes or **L** to copy the 
 Select **Side by side** in **Last ticket**. The strategy buttons set the left run. The right selector offers the other three choices. Press **Replay** and watch A’s commit bring both stocks to zero. Only **No guard** issues a second receipt. Check the per-run counters to see when a shorter schedule holds its current step.
 
 **Inspect turning point** follows the left strategy. Switch from **No guard** to **Row lock** and back to return to step 09 of 11. Use **Jump to outcome** to follow final results instead. On phones, the inspection button sits beside the playback slider.
-
-[Compare both strategies at the same event](https://nc-s.github.io/transaction-playground/?scenario=overselling&strategy=unsafe&compare=atomic&step=9).
-
-![Two receipts for the last ticket under an unguarded write compared with one receipt after an atomic update](docs/pair.webp)
 
 ## Nine experiments
 
@@ -54,10 +44,6 @@ Choose **Payment compensation** and leave **Reply lost** selected.
 3. Select **Send refund**. The provider has returned $40, but the order has no confirmation. **Retry with RF-42** retrieves RFND-1. **Reconcile** closes the verified job.
 4. Select **Retry refund** twice. Both the order and the selected comparison row now count four requests. The provider still has one refund. **Replay** follows the recorded branch, including the crash. **Reset** clears it.
 
-If the timeline stops at **Halted** or **Scan due**, press **Restart** or **Scan** in the playback bar. Both controls perform the same actions as the larger worker buttons. Replay alone cannot resolve the incident.
-
-[Before save](https://nc-s.github.io/transaction-playground/?scenario=compensation&strategy=capture-gap&step=2) covers an earlier crash. CH-42 exists at the provider but the order still has no charge reference. Step forward to look up the order, then save the matching charge in a separate transaction. This model requires one matching USD capture. A missing or ambiguous match cannot be linked automatically. Only a later cancellation qualifies the order for a refund.
-
 Try **Service error** to see a first attempt that moves no money. Switch to **Short refund** and inspect the $30 return against a $40 charge. **Check amount** leaves a $10 balance and sends the job to manual review. Automatic retries stay disabled. Without a crash, the normal schedule queues the refund immediately after rollback. All charges, jobs and worker actions are simulated in memory.
 
 ## Share a setup
@@ -72,7 +58,7 @@ Shared runs open paused. Up to 32 extra retries are supported per run. Reset to 
 
 ## 繁體中文
 
-按「繁中」後選「30 秒導覽」，跟隨已扣款卻未能出票的訂單。工作程序當機後，按「重啟」及「掃描」找回退款工作。第一次退款回應遺失，沿用相同識別碼重試及對帳後，兩次請求只產生一次退款，淨扣款為零。按「PostgreSQL · 21 組通過」可查看測試紀錄。瀏覽器模擬流程，獨立資料庫測試使用模擬支付帳簿。改選「退款不足」時，40 美元只退回 30 美元，餘額 10 美元需人工跟進。
+按「繁中」後選「30 秒導覽」。先比較兩個人搶最後一張票時，各種策略發出了多少張收據。再切換至「付款補償」，讓工作程序在回滾後當機，重新啟動並執行復原。檢查重試後的退款編號和淨扣款。改選「退款不足」時，40 美元只退回 30 美元，餘額 10 美元需人工跟進。
 
 離線時按「複製設定」，在另一份相同示範按「載入設定」並貼上字串，即可從相同的事件繼續。
 
@@ -95,10 +81,10 @@ node --test tests/browser.test.mjs tests/companion.test.cjs
 For optional multi-session checks, use a non-root Unix account with Python 3.9+ and matching PostgreSQL tools `initdb`, `pg_ctl` and `psql` on PATH. The script creates a disposable cluster in a private temporary directory. It ignores inherited PostgreSQL connection settings. The default uses a Unix socket. Pass `--loopback` to use a password-protected random IPv4 loopback port instead.
 
 ```sh
-python3 tests/postgres.py --loopback
+python3 tests/postgres.py
 ```
 
-The script prints 21 PASS lines. The bundled report comes from a completed loopback run. Compare your output with [the saved run](docs/postgres-17.txt). Five payment checks cover eligibility, competing scans after a worker disconnects, a lost response, inconsistent records and competing reconciliation attempts. The provider is a test ledger in the disposable cluster.
+The script prints 21 PASS lines. Five payment checks cover eligibility, competing scans after a worker disconnects, a lost response, inconsistent records and competing reconciliation attempts. The provider is a test ledger in the disposable cluster.
 
 See [architecture](docs/architecture.md) for the model and verification scope and [design decisions](docs/design-decisions.md) for assumptions and limitations.
 

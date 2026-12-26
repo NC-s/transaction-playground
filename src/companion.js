@@ -10,7 +10,6 @@
   const cn = () => document.documentElement.lang.startsWith('zh')
   const t = pair => pair[Number(cn())]
   const icons = {
-    evidence:'M3 5h18v14H3Z M7 12l3 3 7-7',
     load:'M7 4H5a2 2 0 0 0-2 2v14h18V6a2 2 0 0 0-2-2h-2 M9 2h6v4H9z M12 9v7m-3-3 3 3 3-3',
     play:'M7 4 20 12 7 20Z', pause:'M8 5V19 M16 5V19',
     notes:'M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3',
@@ -32,16 +31,20 @@
     [['Recovery','復原流程'],['Record the charge and refund key before reserving stock. A recovery worker finds cancelled orders without a receipt or refund job. Reuse the same key on retry and reconcile against the provider’s refund ID.','預留庫存前保存扣款紀錄及退款識別碼。復原程序會找出已取消且沒有收據及退款工作的扣款。重試時沿用該識別碼，再以支付服務的退款編號核對。']],
     [['Limits','限制'],['Fixed schedules make the race repeatable. Saved records survive the simulated crash in memory. Opening a shared setup reconstructs the run from its URL. No funds move.','預設次序讓競爭情況可重現。模擬中斷時，已保存紀錄會留在記憶體。開啟分享連結會以網址設定重建模型。全程沒有真實金錢交易。']]
   ]
-  function refund(actions) {
+  function sale() {
+    setField('#scenario','overselling','change')
+    fire('#split')
+  }
+  function refund(actions=[]) {
     setField('#scenario','compensation','change')
     for(const id of actions) fire('#'+id)
   }
   const steps = [
-    [['Paid, but no ticket','已扣款，卻沒有票'],['The inventory transaction rolls back. The payment provider still holds $40.','庫存交易回滾後，支付服務商仍保留 40 美元扣款。'],()=>{refund([]);setField('#seek',4);return '.deck'}],
-    [['A job goes missing','退款工作遺失'],['The worker stops before writing the refund job. The saved order and its charge ID survive, but the queue is empty.','工作程序在保存退款工作前當機。訂單和扣款編號仍在，佇列卻是空的。'],()=>{refund(['crash']);return '#recovery'}],
-    [['Restart and scan','重啟並掃描'],['Recovery finds a cancelled order with a charge and no receipt. It creates one refund job for CH-42.','工作程序重啟後發現一筆已取消、已扣款卻沒有收據的訂單，為 CH-42 建立一項退款工作。'],()=>{refund(['crash','restart','recover']);return '#recovery'}],
-    [['Refunded, reply lost','退款成功，回應遺失'],['The provider returns $40. The worker still needs confirmation, even though the net charge is already zero.','服務商已退回 40 美元，淨扣款為零。回應遺失，工作程序仍未收到確認。'],()=>{refund(['crash','restart','recover','dispatch']);return '.deck'}],
-    [['Two requests, one refund','兩次請求，一次退款'],['Retrying RF-42 returns the original refund RFND-1. The worker matches the amount and charge ID, then closes the job.','以 RF-42 重試會找回原有退款 RFND-1。工作程序核對金額與扣款編號後結案。'],()=>{refund(['crash','restart','recover','dispatch','resend','reconcile']);return '.deck'}]
+    [['A stale read','過期的庫存讀取'],['Both buyers saw one ticket. After A commits, B still tries to use the old value. Only the guarded update checks stock again.','兩人都看見一張餘票。A 提交後，B 仍用舊值寫入。只有附帶條件的更新會再查庫存。'],()=>{sale();setField('#seek',9);return '#duel'}],
+    [['Count the receipts','核對收據'],['Both sides show zero tickets. The unguarded sale issued two receipts. The atomic update issued one.','兩邊餘票都為零。沒有防護的一方發出兩張收據，原子更新只發出一張。'],()=>{sale();fire('#end');return '#duel'}],
+    [['Payment already taken','已經扣款'],['A different checkout captured $40 before the stock write failed. Rolling back the sale cannot reverse that charge.','另一筆交易已扣款 40 美元，之後庫存寫入失敗。回滾交易無法撤銷這筆扣款。'],()=>{refund();setField('#seek',4);return '.deck'}],
+    [['Crash before queuing','排入佇列前中斷'],['After restart, the queue is empty. The worker finds the cancelled order and queues one refund.','重啟時佇列為空。復原程序找到已扣款、已取消的訂單，建立一項退款工作。'],()=>{refund(['crash','restart','recover']);return '#recovery'}],
+    [['One refund after a retry','重試後只退款一次'],['The first reply was lost. Retrying with RF-42 retrieves the same refund. After reconciliation, the net charge is $0.','首次回應遺失。以 RF-42 重試會找回同一筆退款。對帳後淨扣款為零。'],()=>{refund(['crash','restart','recover','dispatch','resend','reconcile']);return '.deck'}]
   ]
   const create = (tag, cls, parent, text) => {
     const element = document.createElement(tag)
@@ -95,32 +98,6 @@
   trigger.setAttribute('aria-expanded','false')
   tour.id = 'tourPanel'
   control(bar,'engineeringNotes','notes',notesTitle,()=>showHelp(false),true)
-  const evidenceButton=control(bar,'testEvidence','evidence',['PostgreSQL · 21 passed','PostgreSQL · 21 組通過'],showEvidence,true)
-  evidenceButton.setAttribute('aria-haspopup','dialog')
-  function showEvidence(){
-    if(!tour.hidden)stop(false)
-    heading.textContent=t(['PostgreSQL test report','PostgreSQL 測試紀錄'])
-    content.replaceChildren()
-    create('h3','',content,t(['21 checks passed in PostgreSQL 17.12','PostgreSQL 17.12 通過 21 組測試']))
-    create('p','',content,t(['This saved run used separate database sessions in a temporary local cluster. The browser replays a model. The payment provider is a test ledger in both cases.','這份紀錄來自臨時 PostgreSQL 叢集上的多條獨立連線。瀏覽器以模型重播流程，兩者的支付服務均由測試帳簿模擬。']))
-    create('h4','',content,t(['Five payment checks','五組付款驗證']))
-    const list=create('ul','nc-checklist',content)
-    for(const pair of [
-      ['Skip active, unpaid or receipted orders.','略過交易中、尚未付款或已有收據的訂單。'],
-      ['Two recovery scans insert one job after a disconnect.','連線中斷後，兩個復原程序只建立一項工作。'],
-      ['Redelivery leaves one $40 refund in the ledger.','回應遺失後重送，帳簿仍只有一筆 40 美元退款。'],
-      ['Mismatched records block reconciliation.','紀錄不符時拒絕結案。'],
-      ['Two workers close the job once. A new scan finds no gap.','兩個程序只結案一次，再次掃描沒有遺漏。']
-    ])create('li','',list,t(pair))
-    create('h4','',content,t(['Recorded output','執行紀錄']))
-    create('code','nc-command',content,'python3 tests/postgres.py --loopback')
-    const output=create('pre','nc-log',content,__PG_OUTPUT__)
-    output.lang='en'
-    output.tabIndex=0
-    create('p','nc-footnote',content,t(['The pre-save provider lookup is covered in the JavaScript model only. No external payment API was called.','保存前中斷的服務商查詢只在 JavaScript 模型中測試。全程無須連接外部付款 API。']))
-    dialog.showModal()
-    dialog.scrollTop=0
-  }
   // Offline recipients paste only settings. Never navigate to a pasted address.
   const loadTitle = ['Load setup','載入設定']
   const fields = new Set('lang scenario strategy compare recovery retries step speed focus'.split(' '))
