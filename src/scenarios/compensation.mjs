@@ -1,5 +1,16 @@
 import {journal} from '../engine/events.mjs'
 
+// A saved order reference identifies a single payment attempt in this model.
+// An absent, ambiguous or mismatched charge needs separate investigation.
+export function lookupCapture(intent, records) {
+  const hits=records.filter(p=>p.order===intent.order)
+  const hit=hits[0]
+  if(intent.cancelled || intent.charge || hits.length!==1 || !hit.charge ||
+     hit.currency!=='USD' || hit.captured!==intent.amount || intent.amount<=0 ||
+     hit.refunded!==0) return null
+  return hit.charge
+}
+
 // A missing receipt alone is ambiguous. A terminal cancellation prevents
 // recovery from picking up a payment while checkout is still in flight.
 export function missingRefund(s){
@@ -31,7 +42,7 @@ export function compensation(mode,retries=[],recovery) {
   const {s,emit,events}=journal()
   const order=s.A,provider=s.B
   const payment=s.payment={
-    order:'O-42',charge:null,captured:0,refunded:0,attempts:0,
+    order:'O-42',currency:'USD',charge:null,captured:0,refunded:0,attempts:0,
     key:null,refund:null,confirmed:null,reconciled:false
   }
   // Local durable records are separate from the provider's ledger and the
@@ -48,7 +59,22 @@ export function compensation(mode,retries=[],recovery) {
   provider.status='captured'
   order.status='paid'
   emit('B','CAPTURE',['The provider captures $40','支付服務商已扣款 40 美元'],['Charge CH-42 succeeds outside the inventory transaction. Rolling back a database write cannot undo this charge.','庫存交易以外的扣款 CH-42 已成功。回滾資料庫寫入無法撤銷這筆扣款。'],'POST /charges  •  O-42  •  USD 40\n200  CH-42')
-  intent.charge=payment.charge
+  if(mode==='capture-gap'){
+    s.worker='offline'
+    order.status='unlinked'
+    emit('A','PRESAVE',['Crash before saving CH-42','保存 CH-42 前當機'],
+      ['The provider captured $40. Order O-42 has no charge ID yet. An active order must not be refunded or charged again.','服務商已扣款 40 美元，訂單 O-42 還沒有扣款編號。訂單仍在處理，不能自動退款或再次扣款。'],
+      'orders.charge = NULL  •  provider = CH-42',true)
+    s.worker='online'
+    const recovered=lookupCapture(intent,[payment])
+    if(!recovered)throw Error('Ambiguous charge requires review')
+    order.status='located'
+    emit('B','LOOKUP',['Recover by order reference','按訂單編號找回扣款'],
+      ['After restart, query the provider by O-42. Only one matching USD 40 capture can resume checkout. Ambiguous results need review.','重啟後以 O-42 向服務商查詢。只在有唯一一筆相符的 40 美元扣款時繼續結帳，否則交由人手核對。'],
+      'GET /charges?order=O-42\n200  CH-42  •  USD 40  •  1 match')
+    intent.charge=recovered
+    order.status='paid'
+  }else intent.charge=payment.charge
   emit('A','SAVE',['Save the charge before reserving','訂票前保存扣款資料'],['A separate commit links CH-42 to O-42 and the refund key RF-42. These fields survive an inventory rollback or a worker restart.','以獨立交易提交扣款 CH-42、訂單 O-42 與退款識別碼 RF-42 的關聯。即使庫存回滾或工作程序重啟，資料仍會保留。'],"BEGIN;\nUPDATE orders SET charge = 'CH-42' WHERE id = 'O-42';\nCOMMIT;")
   s.owner='A'
   order.stage=0

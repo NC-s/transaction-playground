@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readOptions, scenarios, simulate, decision} from '../src/engine/lab.mjs'
 import {labels} from '../src/ui/labels.mjs'
 import {compareSales} from '../src/engine/compare.mjs'
-import {missingRefund,canReconcile} from '../src/scenarios/compensation.mjs'
+import {lookupCapture,missingRefund,canReconcile} from '../src/scenarios/compensation.mjs'
 import {auditStatus} from '../src/scenarios/deadlock.mjs'
 
 test('a clean visit lands on the unsafe checkout, and only valid route options are accepted',()=>{
@@ -174,10 +174,10 @@ test('a failed inventory transaction preserves the external charge until a singl
       continue
     }
     assert.equal(firstResult.state.payment.refunded,mode==='refund-failed'?0:40)
-    assert.equal(firstResult.state.payment.confirmed,mode==='refund-ok'?'RFND-1':null)
+    assert.equal(firstResult.state.payment.confirmed,['refund-ok','capture-gap'].includes(mode)?'RFND-1':null)
     assert.equal(firstResult.state.payment.reconciled,false)
     assert.equal(run.at(-1).op,'RECONCILE')
-    assert.equal(run.at(-1).state.payment.attempts,mode==='refund-ok'?1:2)
+    assert.equal(run.at(-1).state.payment.attempts,['refund-ok','capture-gap'].includes(mode)?1:2)
     const retries=simulate('compensation',mode,['A','A','A'])
     for(const {state:{payment:p,refunds},op,sql} of retries){
       if(['SEND','RETRY'].includes(op)) assert.match(sql,/CH-42.*USD 40\nIdempotency-Key: RF-42/)
@@ -266,7 +266,7 @@ test('a stopped worker cannot enqueue or refund until a restart and a recovery s
       assert.equal(full.at(-1).state.A.status,'manualReview')
       continue
     }
-    assert.equal(payment.attempts,mode==='refund-ok'?3:4)
+    assert.equal(payment.attempts,['refund-ok','capture-gap'].includes(mode)?3:4)
     assert.equal(payment.refunded,40)
     assert.equal(payment.reconciled,true)
     assert.equal(jobs['CH-42'].refund,'RFND-1')
@@ -335,4 +335,21 @@ test('the shared speed is enumerated and no retries can be injected into a revie
   for(const bad of ['1','0','1000','1e100','inf','02','2.0'])
     assert.equal(readOptions('?speed='+bad).speed,undefined)
   assert.equal(readOptions('?scenario=compensation&strategy=refund-short&retries=AA').retries,undefined)
+})
+
+test('a pre-save crash can link one charge without capturing again or refunding an active order',()=>{
+  const run=simulate('compensation','capture-gap')
+  const {intent,payment}=run[decision(run)].state
+  assert.equal(intent.charge,null)
+  assert.equal(payment.charge,'CH-42')
+  assert.equal(missingRefund(run[decision(run)].state),false)
+  assert.deepEqual(run.slice(0,5).map(f=>f.op),['INIT','CAPTURE','PRESAVE','LOOKUP','SAVE'])
+  assert.equal(run[4].state.intent.charge,'CH-42')
+  assert.equal(run.filter(f=>f.op==='CAPTURE').length,1)
+  assert.equal(lookupCapture(intent,[payment]),'CH-42')
+  for(const records of [[],[payment,payment],...[{captured:41},{currency:'HKD'},{refunded:10},
+      {order:'O-43'},{charge:null}].map(p=>[{...payment,...p}])])
+    assert.equal(lookupCapture(intent,records),null)
+  assert.equal(lookupCapture({...intent,cancelled:true},[payment]),null)
+  assert.equal(lookupCapture({...intent,charge:'CH-41'},[payment]),null)
 })

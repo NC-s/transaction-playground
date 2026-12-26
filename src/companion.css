@@ -93,3 +93,18 @@ body.nc-touring :is(.transport,.opsdock,.gateways){position:static}
 .nc-check{display:flex;align-items:center;gap:8px;color:var(--tour-accent);margin-bottom:8px;cursor:pointer}
 .nc-check input[type=checkbox]{appearance:auto;width:18px;height:18px;accent-color:var(--tour-accent);margin:0}
 .nc-check input::after,.nc-check input::before{display:none}
+
+.nc-bar #testEvidence{color:var(--ok);font-variant-numeric:tabular-nums}
+.nc-checklist{padding-left:18px;margin:6px 0 0;color:#d9e5f4;font-size:14px}
+.nc-checklist li+li{margin-top:5px}
+.nc-checklist li::marker{color:var(--ok)}
+.nc-dialog .nc-command{display:block;color:var(--ok);overflow-wrap:anywhere;white-space:pre-wrap}
+.nc-log{color:#c1d1de;font:12px/1.65 var(--mono);background:#0b1017;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px}
+@media(max-width:690px){
+ .nc-bar #testEvidence{font-size:11px}
+ .nc-bar #testEvidence svg{display:none}
+ .nc-bar:has(#loadSetup) #testEvidence{order:5}
+}
+@media(max-width:359px){
+ .nc-bar #testEvidence{padding-inline:1px;font-size:10px}
+}

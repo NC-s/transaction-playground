@@ -33,7 +33,9 @@ After rollback, a separate commit records a terminal cancellation. A crash betwe
 
 The service stores one result per refund key. Each request asks for the full $40. A timeout hides a successful refund from the worker. A service error leaves the money with the provider. Retrying with the same key handles either result. The job closes only after the amount and charge match the saved refund, the net charge is zero, no receipt exists and stock is unchanged. In **Short refund**, a $30 provider result leaves $10 outstanding. The worker routes the mismatch to manual review without retrying or closing the job.
 
-Durability here describes which simulated records survive the worker crash. The browser reconstructs a run from its settings. It stores no real payment data and contacts no payment service. The exercise omits key expiry, resolving a partial refund, crashes between capture and recording the charge, and concurrent recovery workers.
+Durability here describes which simulated records survive the worker crash. The browser reconstructs a run from its settings. It stores no real payment data and contacts no payment service. The exercise omits key expiry, resolving a partial refund and concurrent recovery workers in browser playback.
+
+**Before save** simulates losing the charge reference between provider capture and local commit. The provider must support a lookup by a unique order reference. After restart, a single matching capture for the expected currency and amount can be linked to an active order. Missing, ambiguous or already refunded records require investigation. The engine tests cover these rejected inputs. The PostgreSQL transcript covers the recovery path after cancellation and does not test a provider lookup.
 
 ## Compare overlapping retries
 

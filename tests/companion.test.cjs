@@ -36,10 +36,14 @@ test('offline guided example, notes, keyboard navigation and manual handoff',asy
             && bar.bottom<=innerHeight && document.documentElement.scrollWidth<=innerWidth;
         });
         assert.ok(visible,'tour stage '+step+' at '+width);
-        if(step===1) assert.equal(await page.locator('#seek').inputValue(),'9');
-        if(step===2) assert.match(await page.locator('#primarySale').innerText(),/R-102/);
-        if(step===3) assert.match(await page.locator('#sql').innerText(),/ROLLBACK/);
-        if(step===4) assert.ok(await page.locator('#dispatch').isVisible());
+        if(step===1) assert.match(await page.locator('#sql').innerText(),/ROLLBACK/);
+        if(step===2) assert.ok(await page.locator('#restart').isVisible());
+        if(step===3) assert.ok(await page.locator('#dispatch').isVisible());
+        if(step===4){
+          assert.ok(await page.locator('#resend').isVisible());
+          assert.equal(await page.locator('#Aattempts').innerText(),'1');
+          assert.equal(await page.locator('#count').innerText(),'$0');
+        }
         if(step===5){
           assert.match(await page.locator('#count').innerText(),/\$0/);
           assert.equal(await page.locator('#Aattempts').innerText(),'2');

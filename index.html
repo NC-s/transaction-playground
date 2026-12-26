@@ -471,7 +471,7 @@ main h1#labTitle {
 
 /* Follow the same charge from the saved order to the refund job. */
 #recovery{display:flex;align-items:center;gap:16px;padding:11px 22px;background:#101f2b;border-bottom:1px solid var(--line)}
-#recovery dl{border:0;padding:0;grid-template-columns:1.3fr 1fr 1fr;flex:1;max-width:640px;gap:8px}
+#recovery dl{border:0;padding:0;grid-template-columns:1.55fr 1.2fr 1fr 1fr;flex:1;max-width:810px;gap:24px}
 #recovery dt{font-size:12px}
 #recovery dd{margin-top:4px;justify-self:start;line-height:1.4;font-weight:550}
 .recovery-actions{margin-left:auto}
@@ -487,18 +487,15 @@ main h1#labTitle {
 #lab[data-scenario=compensation] .tx dd{white-space:nowrap}
 @media(max-width:800px){
  #recovery{padding:11px 16px;scroll-margin-top:8px}
- #recovery dl{gap:5px}
  .recovery-actions button{min-height:40px;padding-inline:9px}
  .tx .retry{min-height:32px}
  .event,.result button{min-height:40px}
  #lab[data-scenario=compensation] .trace .statement{min-height:84px}
 }
 @media(max-width:620px){
- #recovery{display:grid;grid-template-columns:minmax(0,1fr);padding:10px 12px;gap:8px}
- #recovery dl{grid-template-columns:1.35fr .9fr 1fr}
+ #recovery{padding:10px 12px}
  #recovery dt,#recovery dd{font-size:clamp(10px,2.9vw,12px)}
- .recovery-actions{margin:0}
- .recovery-actions button{width:100%;font-size:13px}
+ .recovery-actions button{font-size:13px}
  .view{gap:8px;flex-wrap:wrap}
  .result{flex-wrap:wrap;gap:0 6px;padding:6px 0}
  .result .mono{margin-left:auto}
@@ -513,6 +510,38 @@ main h1#labTitle {
  button:enabled:active:not(.event){transform:scale(.97)}
  @keyframes tx-focus{50%{transform:scale(1.07);box-shadow:0 0 12px color-mix(in srgb,var(--t) 32%,transparent)}}
  @keyframes waiting{to{background-position:9px 0}}
+}
+
+/* The durable order, refund queue, worker and provider have independent state. */
+#lab[data-scenario=compensation][data-reconciled=true] #strategy{font-weight:650;color:var(--ok);font-variant-numeric:tabular-nums}
+#recovery dl>div{position:relative}
+#recovery dl>div+div::before{content:"→";position:absolute;top:50%;left:-22px;transform:translateY(-50%);color:#648799}
+#next:not([data-gate=""]){color:var(--warn);border-color:#866539}
+#next:not([data-gate=""]) svg{display:none}
+.meter:has(input) #progress{font-variant-numeric:tabular-nums}
+.frame:has(#next:not([data-gate=""])) #progress{color:var(--warn)}
+@media(max-width:880px){
+ #recovery{display:grid;grid-template-columns:1fr;gap:8px}
+ #recovery dl{gap:18px}
+ #recovery dl>div+div::before{left:-16px}
+ .recovery-actions{margin:0}
+ .recovery-actions button{width:100%}
+}
+@media(max-width:600px){
+ #recovery dl{grid-template-columns:1.3fr 1fr .9fr .94fr;gap:12px}
+ #recovery dl>div+div::before{left:-12px;font-size:11px}
+ #recovery dd{overflow-wrap:anywhere}
+ #guard[data-size="5"]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+ #guard[data-size="5"] button{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:425px){
+ #guard[data-size="5"] button{font-size:11px;padding-inline:1px}
+ #recovery dl{grid-template-columns:1.2fr 1fr .9fr 1fr}
+}
+@media(max-width:370px){
+ #recovery dl{grid-template-columns:1.56fr 1.1fr .92fr .95fr}
+ #recovery dl>div+div::before{top:7px}
+ #intentState{letter-spacing:-.02em;text-wrap:balance}
 }
 
 /* The tour follows the real controls. Keep its help and transport independent
@@ -610,6 +639,21 @@ body.nc-touring :is(.transport,.opsdock,.gateways){position:static}
 .nc-check{display:flex;align-items:center;gap:8px;color:var(--tour-accent);margin-bottom:8px;cursor:pointer}
 .nc-check input[type=checkbox]{appearance:auto;width:18px;height:18px;accent-color:var(--tour-accent);margin:0}
 .nc-check input::after,.nc-check input::before{display:none}
+
+.nc-bar #testEvidence{color:var(--ok);font-variant-numeric:tabular-nums}
+.nc-checklist{padding-left:18px;margin:6px 0 0;color:#d9e5f4;font-size:14px}
+.nc-checklist li+li{margin-top:5px}
+.nc-checklist li::marker{color:var(--ok)}
+.nc-dialog .nc-command{display:block;color:var(--ok);overflow-wrap:anywhere;white-space:pre-wrap}
+.nc-log{color:#c1d1de;font:12px/1.65 var(--mono);background:#0b1017;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px}
+@media(max-width:690px){
+ .nc-bar #testEvidence{font-size:11px}
+ .nc-bar #testEvidence svg{display:none}
+ .nc-bar:has(#loadSetup) #testEvidence{order:5}
+}
+@media(max-width:359px){
+ .nc-bar #testEvidence{padding-inline:1px;font-size:10px}
+}
 </style>
 </head>
 <body>
@@ -646,9 +690,10 @@ body.nc-touring :is(.transport,.opsdock,.gateways){position:static}
     <div class="caption"><p><i data-icon="info"></i><span id="strategy"></span></p><div class="tag" id="health"></div></div>
     <div id="recovery" hidden>
       <dl aria-live="polite">
-        <div><dt data-t="savedIntent"></dt><dd id="intentState"></dd></div>
-        <div><dt data-t="workerState"></dt><dd id="workerState"></dd></div>
-        <div><dt data-t="jobState"></dt><dd id="jobState"></dd></div>
+        <div><dt data-t="orderFlow"></dt><dd id="intentState"></dd></div>
+        <div><dt data-t="outboxFlow"></dt><dd id="jobState"></dd></div>
+        <div><dt data-t="workerFlow"></dt><dd id="workerState"></dd></div>
+        <div><dt data-t="providerFlow"></dt><dd id="providerState"></dd></div>
       </dl>
       <div class="recovery-actions">
         <button id="crash"><i data-icon="undo"></i><span id="crashLabel"></span></button>
@@ -685,7 +730,7 @@ body.nc-touring :is(.transport,.opsdock,.gateways){position:static}
           <button id="play" class="primary"></button>
           <button id="reset" data-hint="reset"><i data-icon="reset"></i></button>
           <button id="back" data-hint="back"><i data-icon="back"></i></button>
-          <button id="next"><span data-t="step"></span><i data-icon="next"></i></button>
+          <button id="next"><span id="nextLabel" data-t="step"></span><i data-icon="next"></i></button>
           <button id="end" data-hint="end"><i data-icon="end"></i></button>
         </div>
         <div class="meter"><input id="seek" type="range" min="0" value="0" data-hint="seek"><span id="progress" class="mono"></span></div>
@@ -1081,6 +1126,17 @@ function writeSkew(mode) {
 
 
 
+// A saved order reference identifies a single payment attempt in this model.
+// An absent, ambiguous or mismatched charge needs separate investigation.
+function lookupCapture(intent, records) {
+  const hits=records.filter(p=>p.order===intent.order)
+  const hit=hits[0]
+  if(intent.cancelled || intent.charge || hits.length!==1 || !hit.charge ||
+     hit.currency!=='USD' || hit.captured!==intent.amount || intent.amount<=0 ||
+     hit.refunded!==0) return null
+  return hit.charge
+}
+
 // A missing receipt alone is ambiguous. A terminal cancellation prevents
 // recovery from picking up a payment while checkout is still in flight.
 function missingRefund(s){
@@ -1112,7 +1168,7 @@ function compensation(mode,retries=[],recovery) {
   const {s,emit,events}=journal()
   const order=s.A,provider=s.B
   const payment=s.payment={
-    order:'O-42',charge:null,captured:0,refunded:0,attempts:0,
+    order:'O-42',currency:'USD',charge:null,captured:0,refunded:0,attempts:0,
     key:null,refund:null,confirmed:null,reconciled:false
   }
   // Local durable records are separate from the provider's ledger and the
@@ -1129,7 +1185,22 @@ function compensation(mode,retries=[],recovery) {
   provider.status='captured'
   order.status='paid'
   emit('B','CAPTURE',['The provider captures $40','支付服務商已扣款 40 美元'],['Charge CH-42 succeeds outside the inventory transaction. Rolling back a database write cannot undo this charge.','庫存交易以外的扣款 CH-42 已成功。回滾資料庫寫入無法撤銷這筆扣款。'],'POST /charges  •  O-42  •  USD 40\n200  CH-42')
-  intent.charge=payment.charge
+  if(mode==='capture-gap'){
+    s.worker='offline'
+    order.status='unlinked'
+    emit('A','PRESAVE',['Crash before saving CH-42','保存 CH-42 前當機'],
+      ['The provider captured $40. Order O-42 has no charge ID yet. An active order must not be refunded or charged again.','服務商已扣款 40 美元，訂單 O-42 還沒有扣款編號。訂單仍在處理，不能自動退款或再次扣款。'],
+      'orders.charge = NULL  •  provider = CH-42',true)
+    s.worker='online'
+    const recovered=lookupCapture(intent,[payment])
+    if(!recovered)throw Error('Ambiguous charge requires review')
+    order.status='located'
+    emit('B','LOOKUP',['Recover by order reference','按訂單編號找回扣款'],
+      ['After restart, query the provider by O-42. Only one matching USD 40 capture can resume checkout. Ambiguous results need review.','重啟後以 O-42 向服務商查詢。只在有唯一一筆相符的 40 美元扣款時繼續結帳，否則交由人手核對。'],
+      'GET /charges?order=O-42\n200  CH-42  •  USD 40  •  1 match')
+    intent.charge=recovered
+    order.status='paid'
+  }else intent.charge=payment.charge
   emit('A','SAVE',['Save the charge before reserving','訂票前保存扣款資料'],['A separate commit links CH-42 to O-42 and the refund key RF-42. These fields survive an inventory rollback or a worker restart.','以獨立交易提交扣款 CH-42、訂單 O-42 與退款識別碼 RF-42 的關聯。即使庫存回滾或工作程序重啟，資料仍會保留。'],"BEGIN;\nUPDATE orders SET charge = 'CH-42' WHERE id = 'O-42';\nCOMMIT;")
   s.owner='A'
   order.stage=0
@@ -1232,7 +1303,7 @@ const scenarios = {
   'write-failure': {options:saleModes, kind:'abort', start:'lock'},
   payment: {options:saleModes, kind:'payment', start:'atomic'},
   'lost-response': {options:saleModes, kind:'retry', start:'version'},
-  compensation: {options:['refund-lost','refund-failed','refund-ok','refund-short'],run:compensation},
+  compensation: {options:['refund-lost','refund-failed','refund-ok','refund-short','capture-gap'],run:compensation},
   concurrent: {options:['match','mismatch','takeover','newkey'], run:concurrent},
   deadlock: {options:['cycle','ordered'], run:deadlock},
   isolation: {options:['rc','rr','serial'], run:isolation},
@@ -1310,6 +1381,12 @@ function compareSales(left,right) {
 }
 
 const labels={
+ 'capture-gap':['Before save','保存前中斷'],
+ 'capture-gapHint':['A crash separates the charge from its order. Look up the payment by order ID before continuing.','扣款成功後、保存扣款編號前發生中斷。以訂單編號查詢服務商後再繼續。'],
+ unlinked:['Charge unlinked','扣款未綁定'],located:['Charge found','已找回扣款'],
+ stopped:['Halted','已中斷'],scanDue:['Scan due','待掃描'],resumeAction:['Restart','重啟'],scanAction:['Scan','掃描'],
+ orderFlow:['Order','訂單'],outboxFlow:['Outbox','退款佇列'],workerFlow:['Worker','工作程序'],providerFlow:['Provider','服務商'],
+
  sideBySide:['Side by side','並排重播'],otherStrategy:['Second strategy','第二個策略'],
  compareHint:['Both runs start with one ticket. Play or step through the same sale. The first checkout commits together.','兩組各有一張餘票。同步播放或逐步比較，兩組的首筆交易會同時提交。'],
  paired:['Two runs','兩組重播'],pairRule:['Stock + receipts must equal 1 on each side.','兩組的餘票加已提交收據均應為 1。'],
@@ -1553,8 +1630,8 @@ function displayVault(s) {
  }
  if(s.payment){
   const p=s.payment,net=p.captured-p.refunded
-  const due=net>0 && s.A.stage===null && s.A.status!=='paid'
-  const status=s.A.status==='manualReview'?'manualReview':p.reconciled?'reconciled':p.refund?'review':due?'outstanding':net?'paid':'ready'
+  const due=net>0 && s.intent.cancelled
+  const status=['unlinked','located'].includes(s.A.status)?s.A.status:s.A.status==='manualReview'?'manualReview':p.reconciled?'reconciled':p.refund?'review':due?'outstanding':net?'paid':'ready'
   const formula=t('cashFlow')+' · $'+p.captured+' − $'+p.refunded+' = $'+net+' · '+t('left')+' '+s.stock
   badge(status,due?'bad':p.refund&&!p.reconciled?'warn':'','$'+net,!net,'USD',Object.keys(s.refunds).length,issued,formula)
  } else if(s.roster) {
@@ -1655,7 +1732,7 @@ function rebuild(){
   if(mode===btn.dataset.mode)return
   if(compare===btn.dataset.mode)compare=mode
   mode=btn.dataset.mode
-  reset(inspecting?'decision':position===frames.length-1?'last':'start')
+  reset((inspecting || mode==='capture-gap')?'decision':position===frames.length-1?'last':'start')
   $('guard').querySelector('[aria-pressed=true]').focus({preventScroll:true})
  })
  text('summary',t(kind+'Story'))
@@ -1683,7 +1760,13 @@ function display(){
 }
 function displayRecovery(f,s){
  const job=s.jobs[s.intent.charge]
- text('strategy',t(f.op==='CRASH'?'crashHint':f.op==='RESTART'?'restartHint':mode+'Hint'))
+ const p=s.payment
+ const headline=p.attempts+' '+t(p.attempts===1?'sentOnce':'sent')+'  ·  '+t('refundOnce')+'  ·  '+t('net')+' $'+(p.captured-p.refunded)
+ text('strategy',p.reconciled?headline:t(f.op==='CRASH'?'crashHint':f.op==='RESTART'?'restartHint':mode+'Hint'))
+ $('lab').dataset.reconciled=p.reconciled
+ text('providerState',p.refund||p.charge||'—')
+ $('providerState').dataset.tone=p.refund?(p.refunded===p.captured?'good':'warn'):''
+
  text('intentState',s.intent.order+' · '+(s.intent.charge||'—'))
  text('workerState',t(s.worker))
  $('workerState').dataset.tone=s.worker==='offline'?'bad':'good'
@@ -1755,7 +1838,7 @@ function displaySingle(f,s,finished) {
   wire.dataset.flow=flow
   wire.innerHTML='<b>'+svg(flow||(['done','reused'].includes(status)?'check':w==='A'?'arrow':'left'))+'</b>'
  }
- text('syntax',['CRASH','RESTART'].includes(f.op)?t('process'):s.payment && ['CAPTURE','SEND','RETRY','TIMEOUT','503','REFUND','REPLAY'].includes(f.op)?'API':'SQL')
+ text('syntax',['CRASH','RESTART','PRESAVE'].includes(f.op)?t('process'):s.payment && ['LOOKUP','CAPTURE','SEND','RETRY','TIMEOUT','503','REFUND','REPLAY'].includes(f.op)?'API':'SQL')
  const workerStep=['CRASH','RESTART','SCAN','QUEUE','SEND','RETRY','RECONCILE','REVIEW'].includes(f.op)
  text('actor',s.payment?t(workerStep?'process':f.who==='A'?'worker':'provider'):f.who==='S'?'SYS':'TX '+f.who)
  $('actor').dataset.who=f.who
@@ -1770,10 +1853,17 @@ function displayControls(last,finished){
  $('seek').value=position
  $('seek').setAttribute('aria-valuetext',position+' / '+last+' · '+(frames[position].pair?frames[position].pair.map(p=>p.frame.title[+zh]).join(' / '):frames[position].title[+zh]))
  $('seek').style.setProperty('--pct',position/last*100+'%')
- text('progress',pad(position)+' / '+pad(last))
+ // A halted audit is a prefix. Only a deliberate operator action can extend it.
+ const halted=finished && ['CRASH','RESTART'].includes(frames[position].op)
+ const restart=frames[position].op==='CRASH'
+ text('progress',halted?t(restart?'stopped':'scanDue'):pad(position)+' / '+pad(last))
+ $('next').dataset.gate=halted?(restart?'restart':'recover'):''
+ text('nextLabel',halted?t(restart?'resumeAction':'scanAction'):t('step'))
+ if(halted)$('seek').setAttribute('aria-valuetext',t(restart?'stopped':'scanDue')+' · '+frames[position].title[+zh])
  $('play').innerHTML=svg(timer?'pause':'play')+t(timer?'pause':finished?'replay':'play')
  $('back').disabled=position===0
- $('end').disabled=$('next').disabled=finished
+ $('end').disabled=finished
+ $('next').disabled=finished && !halted
  text('speed',rate+'×')
  $('speed').title=t('speed')
  $('speed').setAttribute('aria-label',t('speed')+' '+rate+'×')
@@ -1808,7 +1898,12 @@ function run(){
 $('play').onclick=()=>timer?seek(position):run()
 $('reset').onclick=()=>reset('start')
 $('back').onclick=()=>seek(position-1)
-$('next').onclick=()=>seek(position+1)
+$('next').onclick=()=>{
+ const gate=$('next').dataset.gate
+ if(!gate)return seek(position+1)
+ $(gate).click()
+ $('recovery').scrollIntoView({block:'nearest'})
+}
 $('end').onclick=()=>seek(frames.length-1)
 $('seek').oninput=e=>seek(Number(e.target.value))
 $('speed').onclick=()=>{
@@ -1930,6 +2025,7 @@ function updateNavigation(chinese) {
   const cn = () => document.documentElement.lang.startsWith('zh')
   const t = pair => pair[Number(cn())]
   const icons = {
+    evidence:'M3 5h18v14H3Z M7 12l3 3 7-7',
     load:'M7 4H5a2 2 0 0 0-2 2v14h18V6a2 2 0 0 0-2-2h-2 M9 2h6v4H9z M12 9v7m-3-3 3 3 3-3',
     play:'M7 4 20 12 7 20Z', pause:'M8 5V19 M16 5V19',
     notes:'M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3',
@@ -1951,20 +2047,16 @@ function updateNavigation(chinese) {
     [['Recovery','復原流程'],['Record the charge and refund key before reserving stock. A recovery worker finds cancelled orders without a receipt or refund job. Reuse the same key on retry and reconcile against the provider’s refund ID.','預留庫存前保存扣款紀錄及退款識別碼。復原程序會找出已取消且沒有收據及退款工作的扣款。重試時沿用該識別碼，再以支付服務的退款編號核對。']],
     [['Limits','限制'],['Fixed schedules make the race repeatable. Saved records survive the simulated crash in memory. Opening a shared setup reconstructs the run from its URL. No funds move.','預設次序讓競爭情況可重現。模擬中斷時，已保存紀錄會留在記憶體。開啟分享連結會以網址設定重建模型。全程沒有真實金錢交易。']]
   ]
-  function sale() {
-    setField('#scenario','overselling','change')
-    fire('#split')
-  }
-  function refund(actions=[]) {
+  function refund(actions) {
     setField('#scenario','compensation','change')
     for(const id of actions) fire('#'+id)
   }
   const steps = [
-    [['A stale read','過期的庫存讀取'],['Both buyers saw one ticket. After A commits, B still tries to use the old value. Only the guarded update checks stock again.','兩人都看見一張餘票。A 提交後，B 仍用舊值寫入。只有附帶條件的更新會再查庫存。'],()=>{sale();setField('#seek',9);return '#duel'}],
-    [['Count the receipts','核對收據'],['Both sides show zero tickets. The unguarded sale issued two receipts. The atomic update issued one.','兩邊餘票都為零。沒有防護的一方發出兩張收據，原子更新只發出一張。'],()=>{sale();fire('#end');return '#duel'}],
-    [['Payment already taken','已經扣款'],['A different checkout captured $40 before the stock write failed. Rolling back the sale cannot reverse that charge.','另一筆交易已扣款 40 美元，之後庫存寫入失敗。回滾交易無法撤銷這筆扣款。'],()=>{refund();setField('#seek',4);return '.deck'}],
-    [['Crash before queuing','排入佇列前中斷'],['After restart, the queue is empty. The worker finds the cancelled order and queues one refund.','重啟時佇列為空。復原程序找到已扣款、已取消的訂單，建立一項退款工作。'],()=>{refund(['crash','restart','recover']);return '#recovery'}],
-    [['One refund after a retry','重試後只退款一次'],['The first reply was lost. Retrying with RF-42 retrieves the same refund. After reconciliation, the net charge is $0.','首次回應遺失。以 RF-42 重試會找回同一筆退款。對帳後淨扣款為零。'],()=>{refund(['crash','restart','recover','dispatch','resend','reconcile']);return '.deck'}]
+    [['Paid, but no ticket','已扣款，卻沒有票'],['The inventory transaction rolls back. The payment provider still holds $40.','庫存交易回滾後，支付服務商仍保留 40 美元扣款。'],()=>{refund([]);setField('#seek',4);return '.deck'}],
+    [['A job goes missing','退款工作遺失'],['The worker stops before writing the refund job. The saved order and its charge ID survive, but the queue is empty.','工作程序在保存退款工作前當機。訂單和扣款編號仍在，佇列卻是空的。'],()=>{refund(['crash']);return '#recovery'}],
+    [['Restart and scan','重啟並掃描'],['Recovery finds a cancelled order with a charge and no receipt. It creates one refund job for CH-42.','工作程序重啟後發現一筆已取消、已扣款卻沒有收據的訂單，為 CH-42 建立一項退款工作。'],()=>{refund(['crash','restart','recover']);return '#recovery'}],
+    [['Refunded, reply lost','退款成功，回應遺失'],['The provider returns $40. The worker still needs confirmation, even though the net charge is already zero.','服務商已退回 40 美元，淨扣款為零。回應遺失，工作程序仍未收到確認。'],()=>{refund(['crash','restart','recover','dispatch']);return '.deck'}],
+    [['Two requests, one refund','兩次請求，一次退款'],['Retrying RF-42 returns the original refund RFND-1. The worker matches the amount and charge ID, then closes the job.','以 RF-42 重試會找回原有退款 RFND-1。工作程序核對金額與扣款編號後結案。'],()=>{refund(['crash','restart','recover','dispatch','resend','reconcile']);return '.deck'}]
   ]
   const create = (tag, cls, parent, text) => {
     const element = document.createElement(tag)
@@ -2018,6 +2110,32 @@ function updateNavigation(chinese) {
   trigger.setAttribute('aria-expanded','false')
   tour.id = 'tourPanel'
   control(bar,'engineeringNotes','notes',notesTitle,()=>showHelp(false),true)
+  const evidenceButton=control(bar,'testEvidence','evidence',['PostgreSQL · 21 passed','PostgreSQL · 21 組通過'],showEvidence,true)
+  evidenceButton.setAttribute('aria-haspopup','dialog')
+  function showEvidence(){
+    if(!tour.hidden)stop(false)
+    heading.textContent=t(['PostgreSQL test report','PostgreSQL 測試紀錄'])
+    content.replaceChildren()
+    create('h3','',content,t(['21 checks passed in PostgreSQL 17.12','PostgreSQL 17.12 通過 21 組測試']))
+    create('p','',content,t(['This saved run used separate database sessions in a temporary local cluster. The browser replays a model. The payment provider is a test ledger in both cases.','這份紀錄來自臨時 PostgreSQL 叢集上的多條獨立連線。瀏覽器以模型重播流程，兩者的支付服務均由測試帳簿模擬。']))
+    create('h4','',content,t(['Five payment checks','五組付款驗證']))
+    const list=create('ul','nc-checklist',content)
+    for(const pair of [
+      ['Skip active, unpaid or receipted orders.','略過交易中、尚未付款或已有收據的訂單。'],
+      ['Two recovery scans insert one job after a disconnect.','連線中斷後，兩個復原程序只建立一項工作。'],
+      ['Redelivery leaves one $40 refund in the ledger.','回應遺失後重送，帳簿仍只有一筆 40 美元退款。'],
+      ['Mismatched records block reconciliation.','紀錄不符時拒絕結案。'],
+      ['Two workers close the job once. A new scan finds no gap.','兩個程序只結案一次，再次掃描沒有遺漏。']
+    ])create('li','',list,t(pair))
+    create('h4','',content,t(['Recorded output','執行紀錄']))
+    create('code','nc-command',content,'python3 tests/postgres.py --loopback')
+    const output=create('pre','nc-log',content,"PostgreSQL 17.12 (Debian 17.12-0+deb13u1)\nPASS unsafe receipts A,B\nPASS version receipts A\nPASS lock receipts A\nPASS atomic receipts A\nPASS rollback receipts B\nPASS decline receipts B\nPASS match two overlapping requests\nPASS mismatch two overlapping requests\nPASS takeover two overlapping requests\nPASS newkey two overlapping requests\nPASS READ COMMITTED second read and conditional update\nPASS REPEATABLE READ second read and conditional update\nPASS SERIALIZABLE second read and conditional update\nPASS REPEATABLE READ write skew, remaining on duty 0\nPASS SERIALIZABLE write skew, remaining on duty 1\nPASS deadlock, one victim, recovery and ordered row acquisition\nPASS recovery requires a cancelled, charged order without a receipt\nPASS disconnected worker, competing recovery scans and one refund job\nPASS disconnected sender and idempotent redelivery after lost reply\nPASS inconsistent amount, charge, key, intent or receipt prevents reconciliation\nPASS two reconcilers close the matching job once and a rescan creates no job")
+    output.lang='en'
+    output.tabIndex=0
+    create('p','nc-footnote',content,t(['The pre-save provider lookup is covered in the JavaScript model only. No external payment API was called.','保存前中斷的服務商查詢只在 JavaScript 模型中測試。全程無須連接外部付款 API。']))
+    dialog.showModal()
+    dialog.scrollTop=0
+  }
   // Offline recipients paste only settings. Never navigate to a pasted address.
   const loadTitle = ['Load setup','載入設定']
   const fields = new Set('lang scenario strategy compare recovery retries step speed focus'.split(' '))

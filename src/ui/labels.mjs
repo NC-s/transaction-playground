@@ -1,4 +1,10 @@
 export const labels={
+ 'capture-gap':['Before save','保存前中斷'],
+ 'capture-gapHint':['A crash separates the charge from its order. Look up the payment by order ID before continuing.','扣款成功後、保存扣款編號前發生中斷。以訂單編號查詢服務商後再繼續。'],
+ unlinked:['Charge unlinked','扣款未綁定'],located:['Charge found','已找回扣款'],
+ stopped:['Halted','已中斷'],scanDue:['Scan due','待掃描'],resumeAction:['Restart','重啟'],scanAction:['Scan','掃描'],
+ orderFlow:['Order','訂單'],outboxFlow:['Outbox','退款佇列'],workerFlow:['Worker','工作程序'],providerFlow:['Provider','服務商'],
+
  sideBySide:['Side by side','並排重播'],otherStrategy:['Second strategy','第二個策略'],
  compareHint:['Both runs start with one ticket. Play or step through the same sale. The first checkout commits together.','兩組各有一張餘票。同步播放或逐步比較，兩組的首筆交易會同時提交。'],
  paired:['Two runs','兩組重播'],pairRule:['Stock + receipts must equal 1 on each side.','兩組的餘票加已提交收據均應為 1。'],

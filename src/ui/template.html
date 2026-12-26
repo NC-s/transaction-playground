@@ -42,9 +42,10 @@
     <div class="caption"><p><i data-icon="info"></i><span id="strategy"></span></p><div class="tag" id="health"></div></div>
     <div id="recovery" hidden>
       <dl aria-live="polite">
-        <div><dt data-t="savedIntent"></dt><dd id="intentState"></dd></div>
-        <div><dt data-t="workerState"></dt><dd id="workerState"></dd></div>
-        <div><dt data-t="jobState"></dt><dd id="jobState"></dd></div>
+        <div><dt data-t="orderFlow"></dt><dd id="intentState"></dd></div>
+        <div><dt data-t="outboxFlow"></dt><dd id="jobState"></dd></div>
+        <div><dt data-t="workerFlow"></dt><dd id="workerState"></dd></div>
+        <div><dt data-t="providerFlow"></dt><dd id="providerState"></dd></div>
       </dl>
       <div class="recovery-actions">
         <button id="crash"><i data-icon="undo"></i><span id="crashLabel"></span></button>
@@ -81,7 +82,7 @@
           <button id="play" class="primary"></button>
           <button id="reset" data-hint="reset"><i data-icon="reset"></i></button>
           <button id="back" data-hint="back"><i data-icon="back"></i></button>
-          <button id="next"><span data-t="step"></span><i data-icon="next"></i></button>
+          <button id="next"><span id="nextLabel" data-t="step"></span><i data-icon="next"></i></button>
           <button id="end" data-hint="end"><i data-icon="end"></i></button>
         </div>
         <div class="meter"><input id="seek" type="range" min="0" value="0" data-hint="seek"><span id="progress" class="mono"></span></div>
