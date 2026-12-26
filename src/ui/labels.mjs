@@ -1,5 +1,6 @@
 export const labels={
  'capture-gap':['Before save','保存前中斷'],
+ 'capture-gapHint':['A crash separates the charge from its order. Look up the payment by order ID before continuing.','扣款成功後、保存扣款編號前發生中斷。以訂單編號查詢服務商後再繼續。'],
  unlinked:['Charge unlinked','扣款未綁定'],located:['Charge found','已找回扣款'],
  stopped:['Halted','已中斷'],scanDue:['Scan due','待掃描'],resumeAction:['Restart','重啟'],scanAction:['Scan','掃描'],
  orderFlow:['Order','訂單'],outboxFlow:['Outbox','退款佇列'],workerFlow:['Worker','工作程序'],providerFlow:['Provider','服務商'],
@@ -18,9 +19,10 @@ export const labels={
  nobody:['0 on duty','無人值班'],oneStays:['1 after retry','重試後剩 1 人'],
  recorded:['Intent saved','訂單已保存'],savedIntent:['Saved intent','已保存訂單'],workerState:['Worker','工作程序'],jobState:['Refund job','退款工作'],
  online:['Online','運行中'],offline:['Offline','已停止'],empty:['Empty queue','佇列為空'],closed:['Closed','已結案'],queuedJob:['Queued','已排程'],
+ crashHint:['The order survived rollback. The worker stopped before it could save a refund job.','回滾後訂單仍在，但工作程序在保存退款工作前已中斷。'],
+ restartHint:['A restart brings the worker online. Run recovery to find the missing job.','重新啟動後工作程序已上線。執行復原以找出遺漏的工作。'],
  crashed:['Worker stopped','工作程序中斷'],restarted:['Restarted','已重新啟動'],found:['Missing job','尚未排程'],
  crash:['Crash after rollback','回滾後模擬當機'],crashAgain:['Replay with crash','重播並模擬當機'],
- queueAction:['Queue refund','排入退款工作'],lookupAction:['Look up charge','查詢扣款'],saveAction:['Save charge ID','保存扣款編號'],replyAction:['Check response','查看回應'],
  restartWorker:['Restart worker','重新啟動工作程序'],runRecovery:['Run recovery worker','執行復原程序'],sendRefund:['Send refund','送出退款'],
  resend:['Retry with RF-42','以 RF-42 重試'],closeJob:['Reconcile','完成對帳'],process:['Worker','程序'],
  retryLimit:['Retry limit reached. Reset for a new run.','已達重試上限，請重設情境。'],
@@ -31,8 +33,12 @@ export const labels={
  compensationRule:['The selected run includes your extra retries. Compare the other default runs. To test a missing job, crash the worker after rollback, restart it and run recovery.','所選結果包含額外重試，其他策略顯示預設結果。若要測試遺漏的工作，請在回滾後模擬當機、重新啟動工作程序並執行復原。'],
  'refund-lost':['Reply lost','回應遺失'],'refund-failed':['Service error','服務錯誤'],'refund-ok':['First try','首次成功'],
  'refund-short':['Short refund','退款不足'],
+ 'refund-shortHint':['The provider returns $30 against a $40 charge. Reconcile both records before closing the job.','扣款 40 美元，服務商只退回 30 美元。結案前須先核對兩份紀錄。'],
  partial:['Partial refund','部分退款'],manualReview:['Manual review','人手核對'],verify:['Check amount','核對金額'],
  retryCount:['Extra retries','額外重試'],
+ 'refund-lostHint':['The provider refunds the money, but its reply never arrives. Retry with the same refund key.','服務商已退款，但回應遺失。使用同一個退款識別碼重試。'],
+ 'refund-failedHint':['The first refund fails before money moves. Keep the job pending and retry it.','首次退款在轉帳前失敗。保留待處理的工作並重試。'],
+ 'refund-okHint':['The provider confirms the refund immediately. Verify it against the original charge.','服務商立即確認退款。核對退款與原來的扣款。'],
  worker:['Order','訂單'],provider:['Provider','支付服務商'],settlement:['Payment','付款'],net:['Net charge','淨扣款'],
  charge:['Charge','扣款編號'],amount:['Captured','已扣款'],returned:['Refunded','已退款'],refund:['Refund ID','退款編號'],
  orderId:['Order ID','訂單編號'],refundKey:['Refund key','退款識別碼'],attempts:['Attempts','嘗試次數'],refunds:['Refunds','退款次數'],
@@ -99,28 +105,4 @@ export const labels={
  checkouts:['Ticket sales','售票'],diagnosis:['Concurrency lab','並發研究'],dropped:['1 sale · 1 retry','1 次銷售 · 1 次重試'],
  totals:['Stock + receipts','餘票 + 收據'],first:['Request 1','請求一'],second:['Request 2','請求二'],
  focus:['Go to the decisive step for this strategy','跳至此策略的關鍵一步']
-}
-
-// These hints describe the current snapshot. The final result lives separately
-// in Compare outcomes, even when the viewer scrubs back after reconciliation.
-export const refundHints = {
- INIT:['Order saved. No payment has been taken.','訂單已保存，尚未扣款。'],
- CAPTURE:['The provider charged $40. The order still needs the charge ID.','服務商已扣款 40 美元，訂單尚未保存扣款編號。'],
- PRESAVE:['The worker stopped before saving CH-42. Look up O-42 before continuing.','工作程序在保存 CH-42 前中斷。先按訂單編號 O-42 查詢扣款。'],
- LOOKUP:['The provider found one matching charge. Save CH-42 on the order.','服務商找到唯一相符的扣款。將 CH-42 保存至訂單。'],
- SAVE:['Order O-42 now links to CH-42. The ticket is still available.','訂單 O-42 已連結扣款 CH-42，票券仍可供預訂。'],
- UPDATE:['The ticket reservation is awaiting commit. The provider still holds $40.','訂票交易尚未提交。服務商仍保留 40 美元扣款。'],
- ROLLBACK:['The order was cancelled. The $40 charge still needs a refund.','訂單已取消，仍需退回 40 美元。'],
- CRASH:['The worker stopped before saving a refund job. The order survived the rollback.','工作程序在保存退款工作前中斷。回滾後訂單仍在。'],
- RESTART:['The worker is back online. Run recovery to find the missing job.','工作程序已重新上線。執行復原程序找回遺漏的工作。'],
- SCAN:['Recovery found the cancelled order. Queue a refund for CH-42.','復原程序找到已取消的訂單。為 CH-42 排入退款工作。'],
- QUEUE:['Refund queued. No request has been sent to the provider yet.','退款工作已排入佇列，尚未向服務商送出請求。'],
- SEND:['Request sent with RF-42. The worker is waiting for the provider.','已使用 RF-42 送出請求，正在等候服務商回應。'],
- TIMEOUT:['The provider refunded $40 but the reply was lost. Retry with RF-42.','服務商已退回 40 美元，但回應遺失。以 RF-42 重試。'],
- 503:['The service rejected the request. No money moved. Retry with RF-42.','服務商拒絕請求，款項尚未退回。以 RF-42 重試。'],
- RETRY:['The worker resent RF-42 and is waiting for confirmation.','工作程序已沿用 RF-42 重送請求，正在等候確認。'],
- REPLAY:['The provider returned the original refund record RFND-1. Reconcile it with CH-42.','已取回原有退款紀錄 RFND-1。請與扣款 CH-42 對帳。'],
- REFUND:['Refund record received. Reconcile RFND-1 with the original charge.','已收到退款紀錄。請核對 RFND-1 與原有扣款。'],
- PARTIAL:['Only $30 of $40 was refunded. Check the amount before closing the job.','40 美元只退回 30 美元。請核對金額。'],
- REVIEW:['A $10 balance remains open for manual review. Automatic retries are paused.','尚餘 10 美元，已交由人手核對，暫停自動重試。']
 }

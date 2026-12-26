@@ -1,7 +1,7 @@
 import {readOptions, scenarios, simulate, decision, retryLimit} from '../engine/lab.mjs'
 import {auditStatus} from '../scenarios/deadlock.mjs'
 import {compareSales} from '../engine/compare.mjs'
-import {labels,refundHints} from './labels.mjs'
+import {labels} from './labels.mjs'
 const $=id=>document.getElementById(id)
 const paths={
  down:'M5 9l7 7 7-7',race:'M3 5h3q3 0 6 7t6 7h3m-4-4 4 4-4 4M3 19h3q2 0 4-4m4-6q2-4 4-4h3m-4-4 4 4-4 4',
@@ -245,7 +245,7 @@ function rebuild(){
   $('guard').querySelector('[aria-pressed=true]').focus({preventScroll:true})
  })
  text('summary',t(kind+'Story'))
- if(scenario!=='compensation')text('strategy',t(compare?'compareHint':scenario==='write-skew'?(mode==='rr'?'skewRR':'skewSerial'):mode+'Hint'))
+ text('strategy',t(compare?'compareHint':scenario==='write-skew'?(mode==='rr'?'skewRR':'skewSerial'):mode+'Hint'))
  text('timelineTitle',t(scenario==='compensation'?'auditLog':'timeline'))
  const logTitle=f=>f.pair?f.pair.map(p=>p.held?t(p.index===p.last?'complete':'hold'):p.frame.title[+zh]).join('  /  '):f.title[+zh]
  $('events').innerHTML=frames.map((f,i)=>
@@ -271,10 +271,7 @@ function displayRecovery(f,s){
  const job=s.jobs[s.intent.charge]
  const p=s.payment
  const headline=p.attempts+' '+t(p.attempts===1?'sentOnce':'sent')+'  ·  '+t('refundOnce')+'  ·  '+t('net')+' $'+(p.captured-p.refunded)
- // Choose a message from this frame only. A strategy describes a possible
- // schedule, so it cannot tell us whether a refund has actually been sent.
- const stage=f.op==='REFUND' && p.refunded<p.captured?'PARTIAL':f.op
- text('strategy',p.reconciled?headline:refundHints[stage][+zh])
+ text('strategy',p.reconciled?headline:t(f.op==='CRASH'?'crashHint':f.op==='RESTART'?'restartHint':mode+'Hint'))
  $('lab').dataset.reconciled=p.reconciled
  text('providerState',p.refund||p.charge||'—')
  $('providerState').dataset.tone=p.refund?(p.refunded===p.captured?'good':'warn'):''
@@ -284,12 +281,10 @@ function displayRecovery(f,s){
  $('workerState').dataset.tone=s.worker==='offline'?'bad':'good'
  text('jobState',t(!job?'empty':job.review?'manualReview':job.done?'closed':'queuedJob'))
  $('jobState').dataset.tone=job?.review?'bad':job?.done?'good':job || s.worker==='offline'?'warn':''
- const advance={PRESAVE:'lookupAction',LOOKUP:'saveAction',SCAN:'queueAction',SEND:'replyAction',RETRY:'replyAction'}
  const action=f.op==='CRASH'?'restart':f.op==='RESTART'?'recover':
-   p.reconciled || job?.review?'crash':advance[f.op]?'advanceRefund':
-   p.confirmed?'reconcile':canRetry(f)?'resend':job?'dispatch':'crash'
- if(action==='advanceRefund')text('advanceRefund',t(advance[f.op]))
- text('reconcileLabel',t(stage==='PARTIAL'?'verify':'closeJob'))
+   s.payment.reconciled || job?.review?'crash':s.payment.confirmed?'reconcile':
+   canRetry(f)?'resend':job || f.op==='SCAN'?'dispatch':'crash'
+ text('reconcileLabel',t(mode==='refund-short'?'verify':'closeJob'))
  text('crashLabel',t(s.payment.reconciled || job?.review?'crashAgain':'crash'))
  const moveFocus=$('recovery').contains(document.activeElement)
  for(const button of $('recovery').querySelectorAll('button'))button.hidden=button.id!==action
@@ -460,7 +455,6 @@ $('recovery').addEventListener('click',e=>{
 $('crash').onclick=()=>recoverTo('crashed','CRASH')
 $('restart').onclick=()=>recoverTo('restarted','RESTART')
 $('recover').onclick=()=>recoverTo('recovered','QUEUE')
-$('advanceRefund').onclick=()=>seek(position+1)
 $('dispatch').onclick=()=>seek(frames.findIndex((f,i)=>i>position && f.who==='B'))
 $('resend').onclick=()=>$('Aretry').click()
 $('reconcile').onclick=()=>seek(frames.findIndex(f=>f.op==='RECONCILE' || f.op==='REVIEW'))
