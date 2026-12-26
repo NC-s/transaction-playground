@@ -422,3 +422,65 @@ test('database evidence shows the saved transcript and distinguishes the simulat
   await page.click('#next')
   assert.match(await page.textContent('#intentState'),/CH-42/)
 })
+
+test('refund prompts follow the current event in both languages, including a rewind from reconciliation',async t=>{
+  const page=await visit(t,hosted+'?scenario=compensation&strategy=refund-lost&recovery=recovered&step=13',
+    {isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
+  for(const lang of ['en','zh']){
+    await page.click('#'+lang)
+    const check=async (op,action,en,zh)=>{
+      await page.click('#events [data-op="'+op+'"]')
+      assert.equal(await page.locator('#recovery button:visible').getAttribute('id'),action)
+      assert.match(await page.textContent('#strategy'),lang==='en'?en:zh,op)
+    }
+    await check('INIT','crash',/No payment/,/尚未扣款/)
+    await check('SCAN','advanceRefund',/Queue a refund/,/排入退款工作/)
+    assert.equal(await page.textContent('#jobState'),lang==='en'?'Empty queue':'佇列為空')
+    await page.click('#advanceRefund')
+    assert.equal(await page.textContent('#Aattempts'),'0')
+    assert.equal(await page.textContent('#Breturned'),'$0')
+    await check('QUEUE','dispatch',/No request has been sent/,/尚未向服務商送出請求/)
+    await check('SEND','advanceRefund',/waiting for the provider/,/等候服務商回應/)
+    await check('TIMEOUT','resend',/reply was lost.*Retry/,/回應遺失.*重試/)
+    await check('RETRY','advanceRefund',/waiting for confirmation/,/等候確認/)
+    await check('REPLAY','reconcile',/RFND-1.*Reconcile/,/RFND-1.*對帳/)
+    assert.doesNotMatch(await page.textContent('#strategy'),/retry|lost|重試|遺失/i)
+    await page.click('#reconcile')
+    assert.match(await page.textContent('#strategy'),/2 requests.*1 refund.*\$0|2 次請求.*1 次退款.*\$0/)
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390)
+  }
+})
+
+test('every refund strategy waits for provider evidence and links an interrupted charge before refunding',async t=>{
+  const page=await visit(t,file.href+'?scenario=compensation&strategy=capture-gap&step=2',
+    {isMobile:true,hasTouch:true,viewport:{width:320,height:640}})
+  const hint=()=>page.textContent('#strategy')
+  assert.match(await hint(),/before saving CH-42/)
+  await page.tap('#advanceRefund')
+  assert.match(await hint(),/one matching charge/)
+  assert.doesNotMatch(await page.textContent('#intentState'),/CH-42/)
+  await page.tap('#advanceRefund')
+  assert.match(await hint(),/links to CH-42/)
+  assert.match(await page.textContent('#intentState'),/CH-42/)
+  for(const mode of scenarios.compensation.options){
+    await page.goto(file.href+'?scenario=compensation&strategy='+mode)
+    await page.click('#events [data-op=QUEUE]')
+    assert.match(await hint(),/No request has been sent/)
+    await page.click('#dispatch')
+    if(mode==='refund-short'){
+      assert.match(await hint(),/Only \$30 of \$40/)
+      await page.click('#reconcile')
+      assert.match(await hint(),/\$10 balance.*manual review/)
+      assert.equal(await page.isVisible('#resend'),false)
+      continue
+    }
+    if(mode==='refund-failed'||mode==='refund-lost'){
+      if(mode==='refund-failed')assert.match(await hint(),/No money moved/)
+      await page.click('#resend')
+    }
+    assert.match(await hint(),/Reconcile/)
+    await page.click('#reconcile')
+    assert.match(await hint(),/1 refund.*\$0/)
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320)
+  }
+})

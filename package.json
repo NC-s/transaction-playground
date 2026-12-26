@@ -1,0 +1,14 @@
+{
+  "name": "transaction-playground",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A bilingual transaction and payment recovery lab with PostgreSQL verification.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs --check && node --test --test-concurrency=2 tests/engine.test.mjs tests/browser.test.mjs tests/companion.test.cjs",
+    "test:postgres": "python3 tests/postgres.py --loopback",
+    "test:all": "npm test && npm run test:postgres"
+  },
+  "devDependencies": { "playwright": "1.62.1" }
+}
