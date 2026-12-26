@@ -40,6 +40,21 @@
   <input readonly id="fallback" hidden data-hint="share">
   <section class="shell" id="lab">
     <div class="caption"><p><i data-icon="info"></i><span id="strategy"></span></p><div class="tag" id="health"></div></div>
+    <div id="recovery" hidden>
+      <dl aria-live="polite">
+        <div><dt data-t="savedIntent"></dt><dd id="intentState"></dd></div>
+        <div><dt data-t="workerState"></dt><dd id="workerState"></dd></div>
+        <div><dt data-t="jobState"></dt><dd id="jobState"></dd></div>
+      </dl>
+      <div class="recovery-actions">
+        <button id="crash"><i data-icon="undo"></i><span id="crashLabel"></span></button>
+        <button id="restart" hidden><i data-icon="reset"></i><span data-t="restartWorker"></span></button>
+        <button id="recover" hidden><i data-icon="retry"></i><span data-t="runRecovery"></span></button>
+        <button id="dispatch" hidden><i data-icon="arrow"></i><span data-t="sendRefund"></span></button>
+        <button id="resend" hidden><i data-icon="retry"></i><span data-t="resend"></span></button>
+        <button id="reconcile" hidden><i data-icon="check"></i><span id="reconcileLabel" data-t="closeJob"></span></button>
+      </div>
+    </div>
     <div id="duel" hidden>
       <article id="primarySale"><div class="over"><h2 id="primaryTitle"></h2><small id="primaryStep"></small></div><div id="primaryStats"></div></article>
       <article id="otherSale"><div class="over"><select id="opponent" data-hint="otherStrategy"></select><small id="otherStep"></small></div><div id="otherStats"></div></article>
@@ -83,7 +98,7 @@
       <ol class="timeline" id="events"></ol>
     </section>
     <section class="sheet" id="outcomes" tabindex="-1">
-      <div class="view"><h2><i data-icon="compare"></i><span data-t="compare"></span></h2><small data-t="finish"></small></div>
+      <div class="view"><h2><i data-icon="compare"></i><span data-t="compare"></span></h2><small id="outcomeTiming"></small></div>
       <div id="results"></div><p id="rule"></p>
     </section>
   </div>

@@ -12,12 +12,15 @@ export const scenarios = {
   'write-failure': {options:saleModes, kind:'abort', start:'lock'},
   payment: {options:saleModes, kind:'payment', start:'atomic'},
   'lost-response': {options:saleModes, kind:'retry', start:'version'},
-  compensation: {options:['refund-lost','refund-failed','refund-ok'],run:compensation},
+  compensation: {options:['refund-lost','refund-failed','refund-ok','refund-short'],run:compensation},
   concurrent: {options:['match','mismatch','takeover','newkey'], run:concurrent},
   deadlock: {options:['cycle','ordered'], run:deadlock},
   isolation: {options:['rc','rr','serial'], run:isolation},
   'write-skew': {options:['rr','serial'],run:writeSkew}
 }
+// Bound the work needed to reconstruct an untrusted shared run. A checkout
+// retry can append multiple frames, so cap the action list before simulating.
+export const retryLimit=32
 export function readOptions(search, language='en') {
   const params = new URLSearchParams(search)
   const requested = params.get('scenario')
@@ -28,12 +31,26 @@ export function readOptions(search, language='en') {
   const options={scenario,mode,zh:/^zh/i.test(params.get('lang') || language)}
   const compare=params.get('compare')
   if(scenario==='overselling' && compare!==mode && saleModes.includes(compare)) options.compare=compare
+  const recovery=params.get('recovery')
+  if(scenario==='compensation' && ['crashed','restarted','recovered'].includes(recovery))
+    options.recovery=recovery
+  const retries=params.get('retries')
+  if(retries && retries.length<=retryLimit && !options.compare){
+    const sale=config.kind && /^[AB]+$/.test(retries)
+    const refund=scenario==='compensation' && mode!=='refund-short' && (!options.recovery || recovery==='recovered') && /^A+$/.test(retries)
+    if(sale || refund) options.retries=[...retries]
+  }
+  const step=params.get('step')
+  if(/^(0|[1-9][0-9]{0,2})$/.test(step)) options.step=Number(step)
+  const speed=params.get('speed')
+  if(speed==='2' || speed==='0.5') options.speed=Number(speed)
+  if(params.get('focus')==='turn')options.focus=true
   return options
 }
-export function simulate(scenario,mode,retries=[]) {
+export function simulate(scenario,mode,retries=[],recovery) {
   const config=scenarios[scenario]
   if(!config?.options?.includes(mode)) throw Error('Unknown scenario or strategy')
-  return config.run ? config.run(mode,retries) : checkout(mode,config.kind,retries)
+  return config.run ? config.run(mode,retries,recovery) : checkout(mode,config.kind,retries)
 }
 export const decision = list => {
   const i=list.findIndex(f=>f.focus)

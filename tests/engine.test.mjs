@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readOptions, scenarios, simulate, decision} from '../src/engine/lab.mjs'
 import {labels} from '../src/ui/labels.mjs'
 import {compareSales} from '../src/engine/compare.mjs'
+import {missingRefund,canReconcile} from '../src/scenarios/compensation.mjs'
 import {auditStatus} from '../src/scenarios/deadlock.mjs'
 
 test('a clean visit lands on the unsafe checkout, and only valid route options are accepted',()=>{
@@ -163,6 +164,15 @@ test('a failed inventory transaction preserves the external charge until a singl
     assert.equal(pending.payment.key,'RF-42')
     assert.ok(!pending.payment.reconciled)
     const firstResult=run.find(f=>['503','TIMEOUT','REFUND'].includes(f.op))
+    if(mode==='refund-short'){
+      const end=run.at(-1)
+      assert.equal(end.op,'REVIEW')
+      assert.equal(end.state.jobs['CH-42'].done,false)
+      assert.equal(end.state.jobs['CH-42'].review,true)
+      assert.equal(end.state.payment.refunded,30)
+      assert.deepEqual(simulate('compensation',mode,['A','A']),run)
+      continue
+    }
     assert.equal(firstResult.state.payment.refunded,mode==='refund-failed'?0:40)
     assert.equal(firstResult.state.payment.confirmed,mode==='refund-ok'?'RFND-1':null)
     assert.equal(firstResult.state.payment.reconciled,false)
@@ -213,4 +223,116 @@ test('paired replay aligns commits, preserves all real events and ignores invali
     const commit=replay.find(f=>f.who==='A'&&f.op==='COMMIT')
     assert.ok(commit.pair.every(p=>p.frame.op==='COMMIT' && p.frame.state.stock===0))
   }
+})
+
+test('a stopped worker cannot enqueue or refund until a restart and a recovery scan',()=>{
+  for(const mode of scenarios.compensation.options){
+    const run=phase=>simulate('compensation',mode,[],phase)
+    const crashed=run('crashed')
+    assert.deepEqual(crashed.slice(-2).map(f=>f.op),['ROLLBACK','CRASH'])
+    const restarted=run('restarted')
+    assert.deepEqual(restarted.slice(0,-1),crashed)
+    assert.equal(restarted.at(-1).op,'RESTART')
+    for(const {state:s} of [crashed.at(-1),restarted.at(-1)]){
+      assert.deepEqual(s.intent,{order:'O-42',charge:'CH-42',amount:40,key:'RF-42',cancelled:true})
+      assert.deepEqual([s.stock,s.owner,s.receipts,s.jobs,s.refunds],[1,null,{},{},{}])
+      const {captured,refunded,attempts,key,reconciled}=s.payment
+      assert.deepEqual([captured,refunded,attempts,key,reconciled],[40,0,0,null,false])
+    }
+    assert.equal(crashed.at(-1).state.worker,'offline')
+    assert.equal(restarted.at(-1).state.worker,'online')
+    const full=simulate('compensation',mode,['A','A'],'recovered')
+    assert.deepEqual(full.slice(0,restarted.length),restarted)
+    const scan=full.findIndex(f=>f.op==='SCAN')
+    assert.equal(scan,restarted.length)
+    assert.deepEqual(full[scan].state.jobs,{})
+    assert.equal(full[scan+1].op,'QUEUE')
+    assert.equal(full[scan+1].state.jobs['CH-42'].done,false)
+    assert.equal(full.filter(f=>f.op==='QUEUE').length,1)
+    assert.equal(full.filter(f=>f.op==='RECONCILE').length,mode==='refund-short'?0:1)
+    for(const {state:s,op,sql,title,body} of full){
+      for(const pair of [title,body,labels[s.A.status],labels[s.B.status]])assert.ok(pair.every(Boolean))
+      if(['SEND','RETRY'].includes(op))assert.match(sql,/CH-42.*USD 40\nIdempotency-Key: RF-42/)
+      assert.ok(s.payment.refunded<=40)
+      assert.ok(Object.keys(s.jobs).length<=1)
+      if(s.jobs['CH-42'])assert.equal(s.jobs['CH-42'].done,s.payment.reconciled)
+    }
+    const {payment,refunds,jobs}=full.at(-1).state
+    if(mode==='refund-short'){
+      assert.equal(payment.attempts,1)
+      assert.equal(payment.refunded,30)
+      assert.equal(payment.reconciled,false)
+      assert.equal(jobs['CH-42'].done,false)
+      assert.equal(full.at(-1).state.A.status,'manualReview')
+      continue
+    }
+    assert.equal(payment.attempts,mode==='refund-ok'?3:4)
+    assert.equal(payment.refunded,40)
+    assert.equal(payment.reconciled,true)
+    assert.equal(jobs['CH-42'].refund,'RFND-1')
+    assert.deepEqual(refunds,{'RF-42':{id:'RFND-1',charge:'CH-42',amount:40}})
+  }
+})
+
+test('shared run settings bound retries and discard incompatible actions',()=>{
+  const sale=readOptions('?retries=BAA&step=0')
+  assert.equal(sale.step,0)
+  assert.deepEqual(sale.retries,['B','A','A'])
+  assert.equal(readOptions('?retries='+'A'.repeat(32)).retries.length,32)
+  for(const query of ['retries='+'A'.repeat(33),'retries=Ax','retries=constructor','compare=lock&retries=A',
+    'scenario=deadlock&retries=A','scenario=compensation&retries=B','scenario=compensation&recovery=crashed&retries=A']){
+    assert.equal(readOptions('?'+query).retries,undefined)
+  }
+  for(const bad of ['-1','01','3.5','1000','Infinity','1e2','']){
+    assert.equal(readOptions('?step='+bad).step,undefined)
+  }
+  assert.equal(readOptions('?recovery=crashed').recovery,undefined)
+  assert.equal(readOptions('?scenario=compensation&recovery=constructor').recovery,undefined)
+  const refund=readOptions('?scenario=compensation&recovery=recovered&retries=AA&step=5')
+  assert.equal(refund.recovery,'recovered')
+  assert.deepEqual(refund.retries,['A','A'])
+  assert.equal(refund.step,5)
+})
+
+test('the worker skips live, sold, uncharged and already queued orders',()=>{
+  const run=simulate('compensation','refund-ok',[],'recovered')
+  const at=op=>run.find(f=>f.op===op).state
+  for(const op of ['INIT','CAPTURE','SAVE','UPDATE','QUEUE','SEND','REFUND','RECONCILE'])
+    assert.equal(missingRefund(at(op)),false,op)
+  const cancelled=at('RESTART')
+  assert.equal(missingRefund(cancelled),true)
+  for(const mutate of [
+    s=>s.intent.cancelled=false,s=>s.owner='A',s=>s.intent.amount=50,
+    s=>s.receipts['REQ-01']='R-101',s=>s.intent.charge=null
+  ]){
+    const s=structuredClone(cancelled)
+    mutate(s)
+    assert.equal(missingRefund(s),false)
+  }
+})
+
+test('reconciliation verifies the intent, job and external ledger and closes at most once',()=>{
+  const run=simulate('compensation','refund-lost',[],'recovered')
+  const at=op=>run.find(f=>f.op===op).state
+  const confirmed=at('REPLAY')
+  assert.equal(canReconcile(confirmed),true)
+  for(const op of ['RESTART','QUEUE','TIMEOUT','RECONCILE'])
+    assert.equal(canReconcile(at(op)),false,op)
+  for(const mutate of [
+    s=>s.intent.amount=41,s=>s.payment.confirmed='other',s=>s.refunds['RF-42'].charge='wrong',
+    s=>s.refunds['RF-42'].amount=39,s=>s.jobs['CH-42'].key='other',s=>s.jobs['CH-42'].review=true,
+    s=>s.receipts['REQ-01']='R-101',s=>s.stock=0,s=>s.refunds['RF-43']={...s.refunds['RF-42']}
+  ]){
+    const s=structuredClone(confirmed)
+    mutate(s)
+    assert.equal(canReconcile(s),false)
+  }
+})
+
+test('the shared speed is enumerated and no retries can be injected into a review',()=>{
+  assert.equal(readOptions('?speed=0.5').speed,0.5)
+  assert.equal(readOptions('?speed=2').speed,2)
+  for(const bad of ['1','0','1000','1e100','inf','02','2.0'])
+    assert.equal(readOptions('?speed='+bad).speed,undefined)
+  assert.equal(readOptions('?scenario=compensation&strategy=refund-short&retries=AA').retries,undefined)
 })

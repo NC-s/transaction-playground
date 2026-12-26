@@ -1,0 +1,95 @@
+/* The tour follows the real controls. Keep its help and transport independent
+   of the layout and type rules of the individual experiments. */
+:root{--tour-accent:#70e7f7}
+.nc-bar,.nc-transport,.nc-dialog{font:500 13px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#ecf2fa}
+.nc-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:-6px 0 13px}
+.nc-bar::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#899cb43d,transparent);margin-left:8px}
+.nc-bar button,.nc-transport button,.nc-dialog button{display:inline-flex;justify-content:center;align-items:center;gap:7px;white-space:nowrap;min-height:34px;padding:6px 10px;background:transparent;color:#bfccdd;font:inherit;font-weight:550;font-size:12px;border:1px solid transparent;border-radius:8px;transition:color .14s,background .14s,transform .14s}
+.nc-bar button:first-child{background:color-mix(in srgb,var(--tour-accent) 10%,transparent);color:var(--tour-accent);border-color:color-mix(in srgb,var(--tour-accent) 33%,transparent)}
+.nc-bar button:hover,.nc-transport button:enabled:hover,.nc-dialog button:hover{background:#a6c8ff1c;color:white}
+.nc-bar button:active,.nc-transport button:enabled:active{transform:translateY(1px)}
+.nc-bar svg,.nc-dialog svg,.nc-transport svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.nc-dialog{padding:0;border:1px solid #394554;box-shadow:0 20px 90px #0009;background:#101722;border-radius:18px;max-width:calc(100vw - 24px);width:535px;max-height:85dvh;overscroll-behavior:contain}
+.nc-dialog::backdrop{background:#04070cc7;backdrop-filter:blur(6px)}
+.nc-dialog .nc-top{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #aabbd921}
+.nc-top h2{font-size:16px;margin:0;font-weight:600;letter-spacing:-.02em}
+.nc-body{padding:20px 23px 23px}
+.nc-body h3{font-size:21px;font-weight:600;line-height:1.3;letter-spacing:-.023em;margin:0 0 15px}
+.nc-body h4{margin:17px 0 4px;font:600 11.5px/1.55 var(--mono);letter-spacing:.055em;text-transform:uppercase;color:var(--tour-accent)}
+.nc-dialog .nc-body p{margin:0;color:#c5d0df;line-height:1.56;font-size:14px}
+.nc-body .nc-keyline{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #aabbd91e;padding:10px 0}
+.nc-keyline:first-child{padding-top:0}
+.nc-keyline kbd{font:600 12px var(--mono);border-radius:6px;background:#1e2939;border:1px solid #3c495c;min-width:35px;text-align:center;padding:4px 8px;color:#edf4ff;white-space:nowrap}
+.nc-body p.nc-footnote{margin-top:14px;font-size:12px;color:#afbed2}
+.nc-transport{position:fixed;inset:auto 12px calc(13px + env(safe-area-inset-bottom));margin-inline:auto;width:min(815px,calc(100% - 24px));z-index:100;display:flex;align-items:center;gap:16px;background:#121b28;border:1px solid #4b596c;box-shadow:0 16px 65px #0008;border-radius:15px;padding:16px 18px 15px;max-height:50dvh;overflow:auto}
+.nc-transport[hidden]{display:none}
+.nc-transport b{color:var(--tour-accent);font:600 11.5px/1.5 var(--mono);letter-spacing:.03em}
+.nc-transport p{font-size:14px;line-height:1.45;margin:4px 0 0;color:#eef3fb}
+.nc-caption{flex:1}
+.nc-player{display:flex;align-items:center;gap:3px;flex:none}
+.nc-player button{background:#1d293a;color:#ebf1ff;min-width:36px;min-height:36px;border-color:#344255}
+.nc-player button:disabled{opacity:.42}
+.nc-player #tourPause{background:var(--tour-accent);color:#101722;border:0;min-width:82px}
+.nc-player #tourPause:hover{color:#070b11;filter:brightness(1.08)}
+.nc-player #tourExit{background:transparent;border-color:transparent;margin-left:4px}
+.nc-progress{position:absolute;top:0;left:0;right:0;height:3px;display:flex;gap:4px}
+.nc-progress span{flex:1;background:#384253;overflow:hidden}
+.nc-progress span::before{content:'';height:100%;display:block;background:var(--tour-accent);transform-origin:left;transform:scaleX(var(--played,0))}
+.nc-highlight{outline:2px solid color-mix(in srgb,var(--tour-accent) 78%,transparent)!important;outline-offset:4px}
+body.nc-touring{padding-bottom:calc(var(--tour-clearance,180px) + 42px)!important}
+body.nc-touring :is(.transport,.opsdock,.gateways){position:static}
+@media(max-width:690px){
+ .nc-bar{gap:2px;margin:-3px 0 10px}
+ .nc-bar button{font-size:12px;min-height:36px;padding-inline:7px;gap:5px}
+ .nc-bar::after,.nc-bar #keyHelp span{display:none}
+ .nc-bar #keyHelp{margin-left:auto;min-width:36px}
+ .nc-transport{flex-direction:column;align-items:stretch;gap:10px;padding:11px 13px;inset-inline:8px;width:calc(100% - 16px);bottom:calc(8px + env(safe-area-inset-bottom))}
+ .nc-player{gap:6px}
+ .nc-player button{min-height:38px;min-width:39px}
+ .nc-player #tourExit{margin-left:auto}
+ .nc-transport p{font-size:13px}
+ .nc-body{padding:16px}
+}
+@media(max-height:475px){
+ .nc-transport{padding:9px 11px;gap:8px;bottom:4px}
+ .nc-transport p{font-size:12px;margin-top:0}
+ .nc-player button{min-height:32px}
+}
+@media(prefers-reduced-motion:reduce){
+ .nc-bar button,.nc-transport button{transition:none!important;transform:none!important}
+}
+
+/* Keyboard access and offline setup on narrow screens. */
+.nc-dialog .nc-load{display:grid;gap:10px;font-size:14px}
+.nc-load textarea{font:13px/1.5 var(--mono);width:100%;min-width:0;max-width:100%;padding:12px;border-radius:8px;resize:vertical;box-sizing:border-box;border:1px solid #566276;background:#0d131e;color:#ecf2fa;overflow-wrap:anywhere}
+.nc-load textarea[aria-invalid=true]{border-color:#ffad9b}
+.nc-dialog .nc-load .nc-invalid{color:#ffad9b;font-size:13px}
+.nc-invalid:empty{display:none}
+.nc-load p.nc-footnote{margin:0}
+.nc-dialog .nc-load button{color:#101722;background:var(--tour-accent);justify-self:end;min-height:40px;font-size:13px;padding-inline:15px;margin-top:6px}
+.nc-dialog .nc-load button:hover{color:#101722;background:var(--tour-accent);filter:brightness(1.06)}
+.nc-bar :focus-visible,.nc-dialog :focus-visible,.nc-transport :focus-visible{outline:2px solid var(--tour-accent);outline-offset:2px}
+.nc-dialog .nc-top button{min-width:38px;min-height:38px}
+.nc-bar button .nc-short{display:none}
+.nc-bar button[aria-expanded=true]{border-color:var(--tour-accent)}
+@media(max-width:475px){
+ .nc-bar button:has(.nc-short) span:first-of-type{display:none}
+ .nc-bar button .nc-short{display:inline}
+ .nc-bar button{min-height:40px;padding-inline:5px}
+ .nc-bar button#keyHelp{min-width:34px}
+}
+@media(max-width:359px){
+ .nc-bar button{gap:3px;padding-inline:4px}
+ .nc-bar button:has(.nc-short) svg{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .nc-dialog[open]{animation:nc-open .15s ease-out}
+ .nc-transport:not([hidden]){animation:nc-open .18s ease-out}
+ @keyframes nc-open{from{opacity:.45;translate:0 4px}}
+}
+
+.nc-load textarea,.nc-load textarea::placeholder{word-break:break-all}
+.nc-load textarea::placeholder{color:#a2aec0}
+.nc-check{display:flex;align-items:center;gap:8px;color:var(--tour-accent);margin-bottom:8px;cursor:pointer}
+.nc-check input[type=checkbox]{appearance:auto;width:18px;height:18px;accent-color:var(--tour-accent);margin:0}
+.nc-check input::after,.nc-check input::before{display:none}

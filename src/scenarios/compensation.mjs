@@ -1,22 +1,55 @@
 import {journal} from '../engine/events.mjs'
 
+// A missing receipt alone is ambiguous. A terminal cancellation prevents
+// recovery from picking up a payment while checkout is still in flight.
+export function missingRefund(s){
+  const {intent,payment,jobs,receipts,owner}=s
+  return Boolean(intent?.cancelled && intent.charge && intent.charge===payment.charge &&
+    intent.key && intent.amount>0 && intent.amount===payment.captured &&
+    !owner && !Object.keys(receipts).length && !jobs[intent.charge])
+}
+
+// One order, one currency, one expected full refund. Match both ledgers
+// against the original order before allowing the local job to close.
+export function canReconcile(s){
+  const {payment:p,intent,refunds,jobs}=s
+  const job=jobs[intent.charge],saved=refunds[intent.key]
+  return Boolean(intent.cancelled && intent.charge && intent.amount>0 &&
+    job && !job.done && !job.review && intent.order===job.order &&
+    intent.charge===job.charge && intent.amount===job.amount && intent.key===job.key &&
+    saved && saved.id && saved.id===p.confirmed && saved.id===p.refund &&
+    saved.charge===intent.charge && saved.charge===p.charge &&
+    saved.amount===intent.amount && saved.amount===p.captured &&
+    p.key===intent.key && p.refunded===p.captured &&
+    Object.keys(refunds).length===1 && !Object.keys(s.receipts).length &&
+    s.stock===1 && s.owner===null && s.A.stage===null)
+}
+
 // The provider ledger survives a local rollback. A payment has one full refund
 // intent, with a stable key and payload across every delivery of that intent.
-export function compensation(mode,retries=[]) {
+export function compensation(mode,retries=[],recovery) {
   const {s,emit,events}=journal()
   const order=s.A,provider=s.B
   const payment=s.payment={
     order:'O-42',charge:null,captured:0,refunded:0,attempts:0,
     key:null,refund:null,confirmed:null,reconciled:false
   }
+  // Local durable records are separate from the provider's ledger and the
+  // worker's volatile copy. The worker can only resume from a saved intent.
+  const intent=s.intent={order:payment.order,amount:40,key:'RF-42',charge:null,cancelled:false}
+  const jobs=s.jobs={}
   const ledger=s.refunds={}
-  order.status='opened'
-  emit('A','INIT',['Record the order intent','登記訂單'],['Order O-42 requests one $40 ticket. The order record is durable before contacting the payment provider.','訂單 O-42 要購買一張 40 美元的票。先保存訂單，再聯絡支付服務商。'],"INSERT INTO orders (id, amount) VALUES ('O-42', 40);")
+  s.worker='online'
+  let task=null
+  order.status='recorded'
+  emit('A','INIT',['Record the order intent','登記訂單'],['Order O-42 requests one $40 ticket. The order record is durable before contacting the payment provider.','訂單 O-42 要購買一張 40 美元的票。先保存訂單，再聯絡支付服務商。'],"INSERT INTO orders (id, amount, refund_key)\nVALUES ('O-42', 40, 'RF-42');")
   payment.charge='CH-42'
   payment.captured=40
   provider.status='captured'
   order.status='paid'
   emit('B','CAPTURE',['The provider captures $40','支付服務商已扣款 40 美元'],['Charge CH-42 succeeds outside the inventory transaction. Rolling back a database write cannot undo this charge.','庫存交易以外的扣款 CH-42 已成功。回滾資料庫寫入無法撤銷這筆扣款。'],'POST /charges  •  O-42  •  USD 40\n200  CH-42')
+  intent.charge=payment.charge
+  emit('A','SAVE',['Save the charge before reserving','訂票前保存扣款資料'],['A separate commit links CH-42 to O-42 and the refund key RF-42. These fields survive an inventory rollback or a worker restart.','以獨立交易提交扣款 CH-42、訂單 O-42 與退款識別碼 RF-42 的關聯。即使庫存回滾或工作程序重啟，資料仍會保留。'],"BEGIN;\nUPDATE orders SET charge = 'CH-42' WHERE id = 'O-42';\nCOMMIT;")
   s.owner='A'
   order.stage=0
   order.status='pending'
@@ -24,13 +57,37 @@ export function compensation(mode,retries=[]) {
   s.owner=null
   order.stage=null
   order.status='failed'
-  emit('A','ROLLBACK',['Inventory write fails','庫存寫入失敗'],['A database error aborts the reservation. Stock returns to one and no receipt exists. The customer is still out $40.','資料庫錯誤令訂票交易中止。餘票仍為一，沒有收據，顧客卻已支付 40 美元。'],'-- Inventory transaction failed\nROLLBACK;',true)
-  payment.key='RF-42'
+  intent.cancelled=true
+  emit('A','ROLLBACK',['Inventory write fails','庫存寫入失敗'],['After rollback, save the cancellation in a separate transaction. The customer paid $40 and has no ticket.','訂票交易回滾後，以另一筆交易保存取消紀錄。顧客已支付 40 美元，卻沒有取得票券。'],"ROLLBACK;\nUPDATE orders SET cancelled = true\nWHERE id = 'O-42';",true)
+  task={...intent}
+  // A stopped schedule ends at the last operator action. Jumping to the
+  // end cannot fast-forward through a crash that nobody has addressed.
+  if(recovery){
+    task=null
+    s.worker='offline'
+    order.status='crashed'
+    emit('A','CRASH',['Worker crashes before saving the job','工作程序在排程前當機'],['The in-memory task is gone. The order still records CH-42 and RF-42, but the queue is empty. Restart the worker to inspect the gap.','記憶體中的工作已遺失。訂單仍保留 CH-42 和 RF-42，佇列卻是空的。請重新啟動工作程序以檢查遺漏的退款。'],'ROLLBACK ✓  →  CRASH  →  jobs = 0')
+    if(recovery==='crashed')return events
+
+    s.worker='online'
+    order.status='restarted'
+    emit('A','RESTART',['Restart with an empty queue','重新啟動，佇列仍為空'],['A new worker cannot find a refund job. Run recovery to check saved charges against receipts and queued jobs.','新工作程序找不到退款工作。執行復原，將已保存的扣款與收據及佇列中的工作比對。'],'worker = online  •  jobs = 0')
+    if(recovery==='restarted')return events
+
+    if(!missingRefund(s))
+      throw Error('Expected a captured order without a sale or refund job')
+    task={...intent}
+    order.status='found'
+    emit('A','SCAN',['Find the missing refund','找回遺漏的退款'],['Recovery finds a cancelled, paid order with no receipt or job. It restores the original charge, amount and key from the saved order.','復原程序找到已取消且已扣款，但沒有收據及退款工作的訂單，並從中還原原有扣款編號、金額和識別碼。'],'SELECT o.charge, o.amount, o.refund_key FROM orders o\nLEFT JOIN jobs j ON j.charge = o.charge\nLEFT JOIN receipts r ON r.order_id = o.id\nWHERE o.cancelled AND o.charge IS NOT NULL\n  AND j.charge IS NULL AND r.id IS NULL;')
+  }
+  jobs[task.charge] ??= {...task,done:false}
+  const job=jobs[task.charge]
+  payment.key=job.key
   order.status='queued'
   emit('A','QUEUE',['Queue one refund','排入一筆退款'],['A separate transaction saves one refund job for CH-42. The worker will reuse RF-42 and the same amount on every attempt.','另一筆交易為 CH-42 保存一項退款工作。每次嘗試均沿用 RF-42 和相同金額。'],"INSERT INTO jobs (charge, key, amount)\nVALUES ('CH-42', 'RF-42', 40)\nON CONFLICT (charge) DO NOTHING;")
 
   function deliver() {
-    const {key,charge,captured}=payment
+    const {key,charge,amount:captured}=job
     payment.attempts++
     const first=payment.attempts===1
     const request='POST /refunds  •  '+charge+'  •  USD '+captured+'\nIdempotency-Key: '+key
@@ -45,11 +102,12 @@ export function compensation(mode,retries=[]) {
     }
     const replay=Object.hasOwn(ledger,key)
     if(!replay) {
-      ledger[key]={id:'RFND-1',charge,amount:captured}
-      payment.refunded+=captured
+      const amount=mode==='refund-short'?30:captured
+      ledger[key]={id:'RFND-1',charge,amount}
+      payment.refunded+=amount
     }
     payment.refund=ledger[key].id
-    provider.status='refunded'
+    provider.status=payment.refunded===captured?'refunded':'partial'
     if(first && mode==='refund-lost') {
       order.status='unknown'
       emit('B','TIMEOUT',['Refund succeeds, reply lost','退款成功，回應遺失'],['The provider has refunded $40 once. The worker has no confirmation and must keep RF-42 pending.','服務商已退回 40 美元。工作程序尚未收到確認，須保留待處理的 RF-42。'],'200  RFND-1  •  response lost')
@@ -57,19 +115,24 @@ export function compensation(mode,retries=[]) {
     }
     payment.confirmed=payment.refund
     if(!payment.reconciled) order.status='confirmed'
-    emit('B',replay?'REPLAY':'REFUND',replay?['Return the saved refund','傳回原有退款紀錄']:['Confirm the refund','確認退款'],
+    emit('B',replay?'REPLAY':'REFUND',replay?['Return the saved refund','傳回原有退款紀錄']:['Receive the refund record','收到退款紀錄'],
       replay?['RF-42 already maps to RFND-1. The provider returns that result and moves no more money.','RF-42 已對應 RFND-1。服務商傳回原有結果，無須再次轉帳。']:
-      ['The provider returns refund RFND-1 for the full $40. The worker can verify it against the original charge.','服務商傳回全額退款 40 美元的紀錄 RFND-1。工作程序可與原有扣款核對。'],'200  '+payment.refund+'  •  USD '+captured)
+      ['The provider returns RFND-1. Verify its amount and charge ID before closing the job.','服務商傳回 RFND-1。核對金額及扣款編號後才能結案。'],'200  '+payment.refund+'  •  USD '+ledger[key].amount)
   }
   deliver()
   if(!payment.confirmed) deliver()
-  const saved=ledger[payment.key]
-  if(saved.id!==payment.confirmed || saved.charge!==payment.charge || saved.amount!==payment.captured ||
-    payment.refunded!==payment.captured || Object.keys(ledger).length!==1 || Object.keys(s.receipts).length || s.stock!==1)
-    throw Error('Refund reconciliation failed')
+  if(!canReconcile(s)){
+    if(mode!=='refund-short')throw Error('Refund reconciliation failed')
+    order.status='manualReview'
+    job.review=true
+    emit('A','REVIEW',['Hold for manual review','暫停並交由人手核對'],['RFND-1 shows $30 against a $40 charge. Leave the job open for review. A new refund key could return too much.','扣款為 40 美元，RFND-1 只退回 30 美元。保留工作交由人手核對，使用新識別碼可能造成超額退款。'],"UPDATE jobs SET review = true\nWHERE charge = 'CH-42' AND NOT done;")
+    return events
+  }
   order.status='reconciled'
   payment.reconciled=true
-  emit('A','RECONCILE',['Close the refund job','完成退款對帳'],['CH-42 and RFND-1 match for $40. Net charge is zero, one ticket remains and no receipt was issued. Mark the order reconciled.','CH-42 與 RFND-1 金額同為 40 美元。淨扣款為零，仍有一張餘票，沒有發出收據。訂單完成對帳。'],"UPDATE jobs SET refund = 'RFND-1', done = true\nWHERE charge = 'CH-42' AND key = 'RF-42';")
+  job.done=true
+  job.refund=payment.confirmed
+  emit('A','RECONCILE',['Close the refund job','完成退款對帳'],['CH-42 and RFND-1 match for $40. Net charge is zero, one ticket remains and no receipt was issued. Mark the order reconciled.','CH-42 與 RFND-1 金額同為 40 美元。淨扣款為零，仍有一張餘票，沒有發出收據。訂單完成對帳。'],"UPDATE jobs SET refund = 'RFND-1', done = true\nWHERE charge = 'CH-42' AND key = 'RF-42'\n  AND amount = 40 AND NOT done;")
   for(const _ of retries) deliver()
   return events
 }

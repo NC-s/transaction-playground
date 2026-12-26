@@ -27,9 +27,13 @@ In **Lost response**, the database has already committed. A retries the same key
 
 ## Reconcile a captured payment
 
-**Payment compensation** assumes an order intent survives a database error and a worker can save a separate refund job after rollback. The service records one full refund for the key RF-42 and the fixed charge CH-42. A timeout hides a successful refund from the worker. A service error leaves the money with the provider. The same retry handles both outcomes because the provider remembers the result for this key.
+**Payment compensation** saves an order intent with a stable refund key RF-42. After the provider captures $40, a separate commit links charge CH-42 to the order. The subsequent inventory rollback therefore releases the ticket and leaves enough information to recover the payment.
 
-The audit distinguishes the charge, the provider’s refund, the worker’s confirmation and reconciliation. The job closes only after the original amount and charge match the saved refund, the net charge is zero, no ticket was issued and stock is unchanged. This deterministic model omits key expiry, partial refunds and crashes between rollback and queueing. No payment service receives a request.
+After rollback, a separate commit records a terminal cancellation. A crash between that commit and queue insertion loses the worker’s volatile task. Restart alone leaves the queue empty. The recovery worker searches for a paid, cancelled order with neither a receipt nor a job. It skips an in-flight checkout even if a receipt is missing. It restores the charge, amount and key from the saved intent. A unique charge constraint protects the job insert. The model assumes cancellation is final. A crash between rollback and saving the cancellation would require a separate process to resolve the outstanding order.
+
+The service stores one result per refund key. Each request asks for the full $40. A timeout hides a successful refund from the worker. A service error leaves the money with the provider. Retrying with the same key handles either result. The job closes only after the amount and charge match the saved refund, the net charge is zero, no receipt exists and stock is unchanged. In **Short refund**, a $30 provider result leaves $10 outstanding. The worker routes the mismatch to manual review without retrying or closing the job.
+
+Durability here describes which simulated records survive the worker crash. The browser reconstructs a run from its settings. It stores no real payment data and contacts no payment service. The exercise omits key expiry, resolving a partial refund, crashes between capture and recording the charge, and concurrent recovery workers.
 
 ## Compare overlapping retries
 
@@ -51,6 +55,10 @@ In that schedule each session counts two people on duty, then updates its own ro
 
 ## Keep sharing reproducible
 
-The language, scenario and strategy identify the setup. Last ticket also accepts a different valid strategy for paired replay. Unsupported scenarios and incompatible strategies fall back to safe predefined choices for display. Web links use the current origin and pathname. Local file sharing emits only settings so recipients never receive the sender’s filesystem path. The UI keeps playback, appended attempts and speed in memory.
+The language, scenario and strategy identify the base schedule. Last ticket also accepts a different valid `compare` strategy. A paired run has one shared cursor. The `step` field is a nonnegative decimal of up to three digits, clamped to the available events. Compact URLs omit the cursor at a default starting position.
+
+The `retries` field records up to 32 ordered A/B actions for a single checkout or A actions for refunds. Incompatible, malformed and overlong sequences are ignored. Compensation accepts `recovery=crashed`, `restarted` or `recovered` for the recorded operator actions. The cursor can point to an earlier frame in that branch. A stopped run cannot acquire extra retries from the URL.
+
+The browser emits approved settings only. Hosted links use the current origin and pathname. A local file shares just the query to keep filesystem paths private. Playback pauses for copying. The optional playback speed accepts only 0.5× or 2×, with 1× as the default. When the turning point and final event coincide, `focus=turn` keeps strategy changes focused on the turning point.
 
 The [verification guide](architecture.md) explains the independent browser and database checks.

@@ -22,6 +22,7 @@ class Session:
     """Send a statement without waiting, then drain up to an explicit marker."""
 
     def __init__(self, env):
+        self.env = env
         self.p = subprocess.Popen(
             ["psql", "-X", "-qAt", "-w", "-v", "VERBOSITY=verbose"],
             env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -218,15 +219,17 @@ def isolation(a, b):
         a.query(RESET)
         sql = "BEGIN ISOLATION LEVEL " + level + ";"
         assert b.query(sql + READ + ";") == "1|0"
-        assert a.query(sql + COND + "COMMIT;") == "0"
+        assert a.query(sql + COND + "INSERT INTO receipts VALUES('R-101','REQ-01',7); COMMIT;") == "0"
         if level == "READ COMMITTED":
             assert b.query(READ + ";") == "0|1"
         else:
             assert b.query(READ + ";") == "1|0"
             b.query(COND, "40001")
-            b.query("ROLLBACK;" + sql)
+            assert b.query("ROLLBACK;" + sql + READ + ";") == "0|1"
         assert b.query(COND) == ""
         b.query("ROLLBACK;")
+        assert b.query("SELECT id,req_key FROM receipts WHERE lot=7;") == "R-101|REQ-01"
+        assert a.query(READ + ";") == b.query(READ + ";") == "0|1"
         print("PASS", level, "second read and conditional update")
 
 
@@ -291,6 +294,101 @@ def deadlock(a, b):
     print("PASS deadlock, one victim, recovery and ordered row acquisition")
 
 
+def recover_payment(a, b):
+    """Lose a worker after rollback, race its replacement and retry a lost reply.
+
+    A separate table stands in for the provider ledger. A real PostgreSQL
+    session disconnect tests persistence. There is no payment API here.
+    """
+    a.query(RESET + """
+        CREATE TABLE intents(
+          id text PRIMARY KEY, charge text UNIQUE, amount integer NOT NULL,
+          refund_key text UNIQUE NOT NULL, sale_status text NOT NULL);
+        CREATE TABLE sale_receipts(order_id text PRIMARY KEY REFERENCES intents(id));
+        CREATE TABLE refund_jobs(
+          charge text PRIMARY KEY, amount integer NOT NULL, key text UNIQUE NOT NULL, refund text);
+        CREATE TABLE provider_refunds(
+          key text PRIMARY KEY, charge text NOT NULL, amount integer NOT NULL, refund text UNIQUE);
+        INSERT INTO intents VALUES
+          ('O-42','CH-42',40,'RF-42','pending'),
+          ('O-43','CH-43',40,'RF-43','sold'),
+          ('O-44',NULL,40,'RF-44','cancelled'),
+          ('O-45','CH-45',40,'RF-45','pending'),
+          ('O-46','CH-46',40,'RF-46','cancelled');
+        INSERT INTO sale_receipts VALUES ('O-43'),('O-46');
+    """)
+    scan = """INSERT INTO refund_jobs(charge,amount,key)
+              SELECT charge,amount,refund_key FROM intents i
+              WHERE charge IS NOT NULL AND sale_status='cancelled'
+                AND NOT EXISTS (SELECT 1 FROM sale_receipts r WHERE r.order_id=i.id)
+              ON CONFLICT (charge) DO NOTHING RETURNING charge;"""
+    # Unpaid, live, sold and conflicting receipt records are all excluded.
+    assert b.query(scan) == ""
+    # The saved charge is already committed. Simulate a failed stock update.
+    with contextlib.closing(Session(a.env)) as failed:
+        assert failed.query("BEGIN;" + COND) == "0"
+        failed.query("SELECT 1/0;", "22012")
+        failed.query("ROLLBACK;")
+        assert b.query(scan) == ""
+        # Persist the decision before the worker exits. Absence of a receipt
+        # is insufficient evidence to refund an active buyer.
+        assert failed.query("UPDATE intents SET sale_status='cancelled' WHERE id='O-42' RETURNING charge;") == "CH-42"
+        failed_pid = failed.pid
+    assert a.query(READ + ";") == "1|0"
+    assert a.query("SELECT count(*) FROM refund_jobs;") == "0"
+    print("PASS recovery requires a cancelled, charged order without a receipt")
+    # Both recovery scans see the saved intent before the first job commits.
+    with contextlib.closing(Session(a.env)) as restarted:
+        assert restarted.pid != failed_pid
+        assert restarted.query("BEGIN;" + scan) == "CH-42"
+        b.send(scan)
+        restarted.wait_for_block(b)
+        restarted.query("COMMIT;")
+        assert b.receive() == ""
+    assert a.query("SELECT * FROM refund_jobs;") == "CH-42|40|RF-42|"
+    print("PASS disconnected worker, competing recovery scans and one refund job")
+
+    # Commit the first provider response while discarding the caller's reply.
+    send = """INSERT INTO provider_refunds
+              SELECT key, charge, amount, 'RFND-1' FROM refund_jobs WHERE charge='CH-42'
+              ON CONFLICT (key) DO NOTHING RETURNING refund;"""
+    with contextlib.closing(Session(a.env)) as lost:
+        assert lost.query(send) == "RFND-1"
+    assert a.query(send) == ""
+    assert b.query("SELECT count(*), sum(amount) FROM provider_refunds;") == "1|40"
+    print("PASS disconnected sender and idempotent redelivery after lost reply")
+
+    close = """UPDATE refund_jobs j SET refund=p.refund FROM provider_refunds p, intents i
+               WHERE j.key=p.key AND j.charge=p.charge AND j.amount=p.amount
+                 AND i.refund_key=j.key AND i.charge=j.charge AND i.amount=j.amount
+                 AND i.sale_status='cancelled' AND p.refund IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM sale_receipts r WHERE r.order_id=i.id)
+                 AND j.refund IS NULL RETURNING j.refund;"""
+    for mutation in (
+        "UPDATE provider_refunds SET amount=30;",
+        "UPDATE provider_refunds SET charge='CH-91';",
+        "UPDATE provider_refunds SET key='RF-99';",
+        "UPDATE intents SET amount=41 WHERE id='O-42';",
+        "INSERT INTO sale_receipts VALUES ('O-42');",
+    ):
+        assert a.query("BEGIN;" + mutation + close) == ""
+        a.query("ROLLBACK;")
+    assert b.query("SELECT count(*) FROM refund_jobs WHERE refund IS NULL;") == "1"
+    print("PASS inconsistent amount, charge, key, intent or receipt prevents reconciliation")
+
+    # The second reconciler blocks and rechecks the unfinished predicate.
+    assert a.query("BEGIN;" + close) == "RFND-1"
+    b.send(close)
+    a.wait_for_block(b)
+    a.query("COMMIT;")
+    assert b.receive() == ""
+    assert a.query(close) == ""
+    assert b.query("SELECT * FROM refund_jobs;") == "CH-42|40|RF-42|RFND-1"
+    assert a.query(scan) == ""
+    assert b.query(READ + ";") == "1|0"
+    print("PASS two reconcilers close the matching job once and a rescan creates no job")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--loopback", action="store_true", help="use a local random port and SCRAM")
@@ -307,3 +405,4 @@ if __name__ == "__main__":
         isolation(a, b)
         write_skew(a, b)
         deadlock(a, b)
+        recover_payment(a, b)
