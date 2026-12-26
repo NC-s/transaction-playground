@@ -6,7 +6,8 @@ const read=name=>readFileSync(join(dir,name),'utf8')
 // Explicit, dependency-ordered entries. Each local module imports named
 // exports only. Avoid fetching modules at run time, including on file URLs.
 const files=['engine/events', 'scenarios/checkout', 'scenarios/retries',
-  'scenarios/deadlock', 'scenarios/isolation', 'engine/lab', 'ui/labels', 'ui/view']
+  'scenarios/deadlock', 'scenarios/isolation', 'scenarios/skew', 'scenarios/compensation',
+  'engine/lab', 'engine/compare', 'ui/labels', 'ui/view']
 const bundle=files.map(name=>read('src/'+name+'.mjs')
   .replace(/^import .*? from .*?$/gm,'').replace(/^export /gm,'')).join('\n')
 const html=read('src/ui/template.html')

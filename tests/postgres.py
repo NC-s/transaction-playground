@@ -172,13 +172,15 @@ def sales(a, b):
 
 
 def retries(a, b):
+    saved = "SELECT account,key,fare,receipt FROM requests ORDER BY account,key;"
+    next_claim = CLAIM.replace("REQ-01", "REQ-02")
     for mode in ("match", "mismatch", "takeover", "newkey"):
         a.query(RESET + "BEGIN;")
         b.query("BEGIN;")
         assert a.query(CLAIM) == "REQ-01"
         assert a.query(COND) == "0"
         if mode == "newkey":
-            assert b.query(CLAIM.replace("REQ-01", "REQ-02")) == "REQ-02"
+            assert b.query(next_claim) == "REQ-02"
             b.send(COND)
         else:
             b.send(CLAIM.replace("Standard", "Student") if mode == "mismatch" else CLAIM)
@@ -187,15 +189,26 @@ def retries(a, b):
             a.query("ROLLBACK;")
             assert b.receive() == "REQ-01"
             assert b.query(COND) == "0"
-            b.query("UPDATE requests SET receipt='B'; COMMIT;")
+            b.query("UPDATE requests SET receipt='R-102' WHERE account=42 AND key='REQ-01'; COMMIT;")
         else:
-            a.query("UPDATE requests SET receipt='A' WHERE key='REQ-01'; COMMIT;")
+            a.query("UPDATE requests SET receipt='R-101' WHERE account=42 AND key='REQ-01'; COMMIT;")
             assert b.receive() == ""
-            fare = "Student" if mode == "mismatch" else "Standard"
-            result = b.query("SELECT fare='" + fare + "',receipt FROM requests WHERE key='REQ-01';")
-            assert result == ("f|A" if mode == "mismatch" else "t|A")
-            b.query("COMMIT;" if mode == "match" else "ROLLBACK;")
-        assert a.query("SELECT count(*) FROM requests WHERE receipt IS NOT NULL;") == "1"
+            if mode == "newkey":
+                # B owns REQ-02 but its conditional stock update matched nothing.
+                assert b.query(saved) == "42|REQ-01|Standard|R-101\n42|REQ-02|Standard|"
+                b.query("ROLLBACK;")
+            else:
+                fare = "Student" if mode == "mismatch" else "Standard"
+                result = b.query("SELECT fare='" + fare + "',receipt FROM requests WHERE account=42 AND key='REQ-01';")
+                assert result == ("f|R-101" if mode == "mismatch" else "t|R-101")
+                b.query("COMMIT;" if mode == "match" else "ROLLBACK;")
+        expected = "42|REQ-01|Standard|" + ("R-102" if mode == "takeover" else "R-101")
+        # Include rows with NULL receipts. A stranded claim must fail this test.
+        assert a.query(saved) == b.query(saved) == expected
+        if mode == "newkey":
+            assert a.query("BEGIN;" + next_claim) == "REQ-02"
+            a.query("ROLLBACK;")
+            assert b.query(saved) == expected
         assert a.query(READ + ";") == "0|1"
         print("PASS", mode, "two overlapping requests")
 
@@ -215,6 +228,36 @@ def isolation(a, b):
         assert b.query(COND) == ""
         b.query("ROLLBACK;")
         print("PASS", level, "second read and conditional update")
+
+
+def write_skew(a, b):
+    count = "SELECT count(*) FROM roster WHERE on_duty;"
+    rows = "SELECT person,on_duty FROM roster ORDER BY person;"
+    for level in ("REPEATABLE READ", "SERIALIZABLE"):
+        a.query("TRUNCATE roster; INSERT INTO roster VALUES('A',true),('B',true);")
+        begin = "BEGIN ISOLATION LEVEL " + level + ";"
+        for session in (a, b):
+            assert session.query(begin + count) == "2"
+        for session, person in ((a, "A"), (b, "B")):
+            update = f"UPDATE roster SET on_duty=false WHERE person='{person}' RETURNING person;"
+            assert session.query(update) == person
+            assert session.query(count) == "1"
+        a.query("COMMIT;")
+        if level == "SERIALIZABLE":
+            b.query("COMMIT;", "40001")
+            assert a.query(rows) == "A|f\nB|t"
+            # Restart the entire decision. The last person must stay on duty.
+            remaining = int(b.query(begin + count))
+            assert remaining == 1
+            if remaining > 1:
+                b.query(update)
+            b.query("COMMIT;")
+            expected = "A|f\nB|t"
+        else:
+            b.query("COMMIT;")
+            expected = "A|f\nB|f"
+        assert a.query(rows) == b.query(rows) == expected
+        print("PASS", level, "write skew, remaining on duty", a.query(count))
 
 
 def deadlock(a, b):
@@ -254,6 +297,7 @@ if __name__ == "__main__":
     with cluster(parser.parse_args().loopback) as (a, b):
         print("PostgreSQL", a.query("SHOW server_version;"))
         a.query("""
+          CREATE TABLE roster(person text PRIMARY KEY, on_duty boolean NOT NULL);
           CREATE TABLE stock(lot int PRIMARY KEY, qty int NOT NULL, version int NOT NULL);
           CREATE TABLE receipts(id text PRIMARY KEY, req_key text UNIQUE, lot int);
           CREATE TABLE requests(account int, key text, fare text, receipt text, UNIQUE(account,key));
@@ -261,4 +305,5 @@ if __name__ == "__main__":
         sales(a, b)
         retries(a, b)
         isolation(a, b)
+        write_skew(a, b)
         deadlock(a, b)

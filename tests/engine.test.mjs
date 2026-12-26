@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readOptions, scenarios, simulate, decision} from '../src/engine/lab.mjs'
 import {labels} from '../src/ui/labels.mjs'
+import {compareSales} from '../src/engine/compare.mjs'
+import {auditStatus} from '../src/scenarios/deadlock.mjs'
 
 test('a clean visit lands on the unsafe checkout, and only valid route options are accepted',()=>{
   assert.deepEqual(readOptions(''),{scenario:'overselling',mode:'unsafe',zh:false})
@@ -32,7 +34,7 @@ for(const [scenario,config] of Object.entries(scenarios)) {
       for (const name of ['A','B']) assert.equal(last[name].stage,null)
       assert.equal(Object.keys(last.claims||{}).length,0)
       assert.ok(Object.values(last.holders||{}).every(x=>x===null))
-      const expected=scenario==='deadlock'?0:mode==='unsafe'&&['overselling','lost-response'].includes(scenario)?2:1
+      const expected=['deadlock','compensation','write-skew'].includes(scenario)?0:mode==='unsafe'&&['overselling','lost-response'].includes(scenario)?2:1
       assert.equal(Object.keys(last.receipts).length,expected)
       assert.equal(last.v,expected)
       // Mutating the last frame cannot change a previous step or another experiment.
@@ -139,5 +141,76 @@ test('each checkout exception highlights the event that caused it',()=>{
         assert.equal(focus.state.receipts['REQ-01'],'R-101')
       }
     }
+  }
+})
+
+test('recovery requires two successful commits after cycle detection',()=>{
+  const frames=simulate('deadlock','cycle')
+  assert.equal(auditStatus(frames[7].state),'cycleBroken')
+  const retry=frames.findIndex(f=>f.op==='RETRY')
+  for(let i=7;i<frames.length-1;i++)
+    assert.equal(auditStatus(frames[i].state),i<retry?'cycleBroken':'retrying')
+  assert.equal(auditStatus(frames.at(-1).state),'recovered')
+  assert.equal(frames.filter(f=>f.op==='COMMIT').length,2)
+})
+
+test('a failed inventory transaction preserves the external charge until a single refund is verified',()=>{
+  for(const mode of scenarios.compensation.options) {
+    const run=simulate('compensation',mode)
+    const {state:s}=run[decision(run)]
+    assert.deepEqual([s.payment.captured,s.payment.refunded,s.stock,s.owner,s.A.stage],[40,0,1,null,null])
+    const pending=run.find(f=>f.op==='QUEUE').state
+    assert.equal(pending.payment.key,'RF-42')
+    assert.ok(!pending.payment.reconciled)
+    const firstResult=run.find(f=>['503','TIMEOUT','REFUND'].includes(f.op))
+    assert.equal(firstResult.state.payment.refunded,mode==='refund-failed'?0:40)
+    assert.equal(firstResult.state.payment.confirmed,mode==='refund-ok'?'RFND-1':null)
+    assert.equal(firstResult.state.payment.reconciled,false)
+    assert.equal(run.at(-1).op,'RECONCILE')
+    assert.equal(run.at(-1).state.payment.attempts,mode==='refund-ok'?1:2)
+    const retries=simulate('compensation',mode,['A','A','A'])
+    for(const {state:{payment:p,refunds},op,sql} of retries){
+      if(['SEND','RETRY'].includes(op)) assert.match(sql,/CH-42.*USD 40\nIdempotency-Key: RF-42/)
+      assert.ok([0,40].includes(p.refunded))
+      assert.equal(Object.keys(refunds).length,p.refunded/40)
+      if(p.reconciled) assert.deepEqual([p.refunded,p.confirmed],[p.captured,'RFND-1'])
+    }
+    assert.equal(retries.at(-1).op,'REPLAY')
+    assert.deepEqual(retries.at(-1).state.refunds,{'RF-42':{id:'RFND-1',charge:'CH-42',amount:40}})
+  }
+})
+
+test('different rows allow write skew at Repeatable Read but a Serializable retry rechecks coverage',()=>{
+  for(const mode of ['rr','serial']){
+    const frames=simulate('write-skew',mode)
+    const writes=frames.filter(f=>f.op==='UPDATE')
+    assert.deepEqual(writes.map(f=>f.who),['A','B'])
+    const {A,B,roster}=writes[1].state
+    assert.deepEqual([A.seen,B.seen,A.stage,B.stage],[2,2,false,false])
+    assert.deepEqual(roster,{A:true,B:true})
+    assert.equal(frames[decision(frames)].op,mode==='serial'?'40001':'COMMIT')
+    assert.deepEqual(frames.at(-1).state.roster,{A:false,B:mode==='serial'})
+    if(mode==='serial'){
+      assert.equal(frames.find(f=>f.op==='RETRY').state.B.seen,1)
+      assert.ok(frames.every(f=>Object.values(f.state.roster).some(Boolean)))
+    }
+  }
+})
+
+test('paired replay aligns commits, preserves all real events and ignores invalid comparison settings',()=>{
+  assert.throws(()=>compareSales('unsafe','unsafe'))
+  for(const compare of ['unsafe','constructor','rr']) assert.equal(readOptions('?compare='+compare).compare,undefined)
+  assert.equal(readOptions('?scenario=deadlock&compare=atomic').compare,undefined)
+  assert.equal(readOptions('?compare=atomic').compare,'atomic')
+  const options=scenarios.overselling.options
+  for(const a of options) for(const b of options) if(a!==b){
+    const replay=compareSales(a,b)
+    assert.equal(replay.filter(f=>f.focus).length,1)
+    for(const [j,mode] of [a,b].entries()){
+      const lane=replay.map(f=>f.pair[j]).filter(p=>!p.held).map(p=>p.frame)
+      assert.deepEqual(lane,simulate('overselling',mode))
+    }
+    const commit=replay.find(f=>f.who==='A'&&f.op==='COMMIT')
+    assert.ok(commit.pair.every(p=>p.frame.op==='COMMIT' && p.frame.state.stock===0))
   }
 })

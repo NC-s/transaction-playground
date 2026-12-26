@@ -1,4 +1,6 @@
 import {readOptions, scenarios, simulate, decision} from '../engine/lab.mjs'
+import {auditStatus} from '../scenarios/deadlock.mjs'
+import {compareSales} from '../engine/compare.mjs'
 import {labels} from './labels.mjs'
 const $=id=>document.getElementById(id)
 const paths={
@@ -14,7 +16,8 @@ const paths={
 const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
 document.querySelectorAll('i[data-icon]').forEach(e=>e.outerHTML=svg(e.dataset.icon))
 
-let {zh,scenario,mode}=readOptions(location.search,navigator.language)
+let {zh,scenario,mode,compare}=readOptions(location.search,navigator.language)
+let inspecting=false
 let position=0,frames=[],timer=null,rate=1,extra=[],notice=null
 const t=k=>labels[k][+zh]
 const buyers=['A','B']
@@ -22,7 +25,7 @@ const pad=i=>String(i).padStart(2,'0')
 const text=(id,str)=>{$(id).textContent=str}
 const web=['https:','http:'].includes(location.protocol)
 // Serialize only validated settings. The offline clipboard never sees a path.
-const setup=()=>'?'+new URLSearchParams({lang:zh?'zh-Hant':'en',scenario,strategy:mode})
+const setup=()=>'?'+new URLSearchParams({lang:zh?'zh-Hant':'en',scenario,strategy:mode,...(compare?{compare}:{})})
 const link=()=>web ? location.origin+location.pathname+setup() : setup()
 function saveLink(){
  try{history.replaceState(null,'',setup())}catch{/* Some local file handlers disallow replaceState. */}
@@ -52,19 +55,17 @@ function initPanel(){
   e.title=t(e.dataset.hint);e.setAttribute('aria-label',e.title)
  })
  if(!web){
-  text('share',t('setup'))
   $('fallback').setAttribute('aria-label',t('setup'))
   $('fallback').title=t('setup')
  }
- text('language',zh?'English':'繁中')
- $('language').lang=zh?'en':'zh-Hant'
+ updateNavigation(zh)
  $('decision').title=t('focus')
  $('scenario').replaceChildren()
  for(const id of ['checkouts','diagnosis']){
   const group=document.createElement('optgroup')
   group.label=t(id)
   for (const [name,config] of Object.entries(scenarios)){
-   if (Boolean(config.kind)===(id==='checkouts')) group.append(new Option(t(name),name))
+   if (Boolean(config.kind || name==='compensation')===(id==='checkouts')) group.append(new Option(t(name),name))
   }
   $('scenario').append(group)
  }
@@ -72,20 +73,30 @@ function initPanel(){
 }
 function cards(){
  const audit=scenario==='deadlock', duplicate=scenario==='concurrent'
- const retryable=!!scenarios[scenario].kind
- const keys=audit?['held','need','attempt']:['key',duplicate?'payload':'read','write','receipt']
- const cols={'store':audit?t('graph'):t('store'),availableTitle:audit?t('locks'):t('left'),
-  lot:audit?'07 + 08':t('batch')+' 07',lockTitle:audit?t('batch')+' 7':t('owner'),orderTitle:audit?t('batch')+' 8':t('orders')}
- for (const [id,value] of Object.entries(cols)) text(id,value)
+ const skew=scenario==='write-skew', payment=scenario==='compensation'
+ const cols=audit?[t('graph'),t('locks'),'07 + 08',t('batch')+' 7',t('batch')+' 8']:
+  skew?[t('roster'),t('onDuty'),t('shift')+' 01','A · Mira','B · Noah']:
+  payment?[t('settlement'),t('net'),'USD',t('refunds'),t('orders')]:
+  [t('store'),t('left'),t('batch')+' 07',t('owner'),t('orders')]
+ ;['store','availableTitle','lot','lockTitle','orderTitle'].forEach((id,i)=>text(id,cols[i]))
  for(const w of buyers){
-  const name=duplicate?t(w==='A'?'first':'second'):w==='A'?'Mira':'Noah'
+  const retryable=!!scenarios[scenario].kind || (payment && w==='A')
+  const name=payment?t(w==='A'?'worker':'provider'):duplicate?t(w==='A'?'first':'second'):w==='A'?'Mira':'Noah'
+  const keys=payment?(w==='A'?['orderId','write','refundKey','attempts']:['charge','amount','returned','refund']):
+    skew?['saw','planned','attempt']:audit?['held','need','attempt']:['key',duplicate?'payload':'read','write','receipt']
+  const action=t(payment?'tryRefund':'retryAction')
   $(w).innerHTML='<div class="over"><h2><span class="mark">'+w+'</span><span class="name">'+name+
    '</span></h2>'+(retryable?'<button class="retry" id="'+w+'retry">'+svg('retry')+
-   t('retryAction')+'</button>':'')+'</div><div class="status" id="'+w+'status"></div><dl>'+
+   action+'</button>':'')+'</div><div class="status" id="'+w+'status"></div><dl>'+
    keys.map(k=>'<dt>'+t(k)+'</dt><dd id="'+w+k+'"></dd>').join('')+'</dl>'
   if(retryable){
-   $(w+'retry').setAttribute('aria-label',t('retryAction')+' '+name)
+   $(w+'retry').setAttribute('aria-label',action+' '+name)
    $(w+'retry').onclick=()=>{
+    if(payment && canRetry(frames[position])) {
+     // Follow the recorded retry path from the failed delivery.
+     seek(position+2)
+     return
+    }
     if(position!==frames.length-1)return
     extra.push(w)
     rebuild()
@@ -95,9 +106,74 @@ function cards(){
   }
  }
 }
+const canRetry=f=>['503','TIMEOUT'].includes(f.op)
+function displayVault(s) {
+ const issued=Object.keys(s.receipts).length
+ const badge=(name,tone,headline,empty,version,owner,orders,detail)=>{
+  text('health',t(name))
+  $('health').dataset.tone=tone
+  text('count',headline)
+  $('count').parentNode.dataset.empty=empty
+  text('version',version)
+  text('owner',owner)
+  text('orders',orders)
+  text('takeaway',detail)
+  $('takeaway').dataset.tone=tone
+ }
+ if(s.payment){
+  const p=s.payment,net=p.captured-p.refunded
+  const due=net>0 && s.A.stage===null && s.A.status!=='paid'
+  const status=p.reconciled?'reconciled':p.refund?'review':due?'outstanding':net?'paid':'ready'
+  const formula=t('cashFlow')+' · $'+p.captured+' − $'+p.refunded+' = $'+net+' · '+t('left')+' '+s.stock
+  badge(status,due?'bad':p.refund&&!p.reconciled?'warn':'','$'+net,!net,'USD',Object.keys(s.refunds).length,issued,formula)
+ } else if(s.roster) {
+  const count=buyers.filter(w=>s.roster[w]).length
+  const duty=w=>t(s.roster[w]?'onDuty':'offDuty')
+  badge(count?'coverage':'noCoverage',count?'':'bad',count,!count,'',duty('A'),duty('B'),t('coverageRule')+' · '+count+' / 2')
+ } else if(s.holders) {
+  const status=auditStatus(s),locked=Object.values(s.holders).filter(Boolean).length
+  const waits=buyers.filter(w=>s[w].need && s.holders[s[w].need]).map(w=>w+' → '+s.holders[s[w].need])
+  const tone=s.cycle?'bad':['cycleBroken','retrying'].includes(status)?'warn':''
+  badge(status,tone,locked,s.cycle,s.aborts?'40P01':'',s.holders[7]||t('free'),s.holders[8]||t('free'),waits.join(' · ')||t(status))
+ } else {
+  const broken=s.stock+issued!==1
+  const risk=mode==='unsafe'&&s.A.seen?.qty===1&&s.B.seen?.qty===1&&
+   ['readStock','pending','waiting','reserved'].includes(s.B.status)&&s.A.status!=='failed'
+  const formula=t('totals')+' · '+s.stock+' + '+issued+' = '+(s.stock+issued)+(broken?' ≠ 1':'')
+  badge(broken?'broken':risk?'unsafeRisk':'healthy',broken?'bad':risk?'warn':'',s.stock,s.stock===0,'v'+s.v,s.owner||t('free'),issued,formula)
+ }
+}
+
+function displayPair(pair){
+ let oversold=false
+ pair.forEach(({frame,index,last,held},i)=>{
+  const id=i?'other':'primary'
+  const {stock,receipts}=frame.state
+  const ids=Object.values(receipts),sum=stock+ids.length
+  const bad=sum!==1
+  oversold ||= bad
+  const label=index===last?t('complete'):held?t('hold'):frame.who+' · '+frame.op
+  text(id+'Step',pad(index)+' / '+pad(last))
+  $(id+'Stats').innerHTML=
+    '<dl class="tallies"><div><dt>'+t('store')+'</dt><dd data-stat="stock">'+stock+'</dd></div>'+
+    '<div><dt>'+t('orders')+'</dt><dd data-stat="receipts">'+ids.length+'</dd></div></dl>'+
+    '<div class="balance" data-tone="'+(bad?'bad':'good')+'"><b>'+t(bad?'broken':'healthy')+'</b>'+
+    '<span class="mono">'+stock+' + '+ids.length+' = '+sum+(bad?' ≠ 1':'')+'</span></div>'+
+    '<div class="issued">'+t('committed')+'<b>'+ (ids.join(' · ')||'—')+'</b></div>'+
+    '<div class="pairEvent"><small>'+label+'</small><h3>'+frame.title[+zh]+'</h3><p>'+frame.body[+zh]+'</p></div>'+
+    '<code></code>'
+  $(id+'Stats').querySelector('code').textContent=frame.sql
+ })
+ text('health',t(oversold?'broken':'paired'))
+ $('health').dataset.tone=oversold?'bad':''
+ text('takeaway',t('pairRule'))
+ $('takeaway').dataset.tone=oversold?'bad':''
+}
 function comparison(p){
  const last=simulate(scenario,p).at(-1).state
  const ids=Object.values(last.receipts)
+ if(last.roster) return last.roster.B?[t('oneStays'),'good']:[t('nobody'),'bad']
+ if(last.payment) return [t('refundOnce')+' · '+last.payment.attempts+' '+t(last.payment.attempts===1?'sentOnce':'sent'),'good']
  if(scenario==='deadlock') return [t(last.aborts?'rolled':'orderedDone'),last.aborts?'warn':'good']
  if(scenario==='isolation') return [t(p==='rc'?'latest':'restart'),'']
  if(scenario==='concurrent') return [t({match:'repeat',mismatch:'invalid',newkey:'unavailable',takeover:'rescued'}[p]),p==='mismatch'?'warn':'good']
@@ -106,23 +182,35 @@ function comparison(p){
 }
 function rebuild(){
  const config=scenarios[scenario],kind=config.kind||scenario
- frames=simulate(scenario,mode,extra)
+ frames=compare?compareSales(mode,compare):simulate(scenario,mode,extra)
+ $('lab').dataset.scenario=scenario
+ $('lab').dataset.paired=!!compare
+ $('split').hidden=scenario!=='overselling'
+ $('split').setAttribute('aria-pressed',!!compare)
+ $('duel').hidden=!compare
+ if(compare){
+  text('primaryTitle',t(mode))
+  $('opponent').replaceChildren(...config.options.filter(p=>p!==mode).map(p=>new Option(t(p),p)))
+  $('opponent').value=compare
+ }
  $('seek').max=frames.length-1
  $('guard').innerHTML=config.options.map(p=>
   '<button data-mode="'+p+'" aria-pressed="'+(p===mode)+'">'+t(p)+'</button>').join('')
  $('guard').dataset.size=config.options.length
  $('guard').dataset.scenario=scenario
  $('guard').querySelectorAll('button').forEach(btn=>btn.onclick=()=>{
-  const inspecting=position===decision(frames)&&position!==frames.length-1
+  if(compare===btn.dataset.mode)compare=mode
   mode=btn.dataset.mode
   reset(inspecting?'decision':position===frames.length-1?'last':'start')
   $('guard').querySelector('[aria-pressed=true]').focus({preventScroll:true})
  })
  text('summary',t(kind+'Story'))
- text('strategy',t(mode+'Hint'))
+ text('strategy',t(compare?'compareHint':scenario==='write-skew'?(mode==='rr'?'skewRR':'skewSerial'):mode+'Hint'))
+ text('timelineTitle',t(scenario==='compensation'?'auditLog':'timeline'))
+ const logTitle=f=>f.pair?f.pair.map(p=>p.held?t(p.index===p.last?'complete':'hold'):p.frame.title[+zh]).join('  /  '):f.title[+zh]
  $('events').innerHTML=frames.map((f,i)=>
   '<li><button class="event" data-who="'+f.who+'" data-step="'+i+'"><span>'+pad(i)+'</span><span class="badge">'+
-  f.who+'</span><span>'+f.title[+zh]+'</span><span class="mono">'+f.op+'</span></button></li>').join('')
+  (f.pair?'↔':f.who)+'</span><span>'+logTitle(f)+'</span><span class="mono">'+(f.pair?'':f.op)+'</span></button></li>').join('')
  $('results').innerHTML=config.options.map(p=>{
   const [outcome,tone]=comparison(p)
   return '<div class="result '+(p===mode?'chosen':'')+'"><button data-show="'+p+'">'+t(p)+svg('chev')+
@@ -134,32 +222,39 @@ function rebuild(){
 }
 function display(){
  const f=frames[position],s=f.state,last=frames.length-1,finished=position===last
- const issued=Object.keys(s.receipts).length
- const broken=s.stock+issued!==1
- const risk=mode==='unsafe'&&s.A.seen?.qty===1&&s.B.seen?.qty===1&&
-  ['readStock','pending','waiting','reserved'].includes(s.B.status)&&s.A.status!=='failed'
- const audit=scenario==='deadlock'
- const deadlockStatus=s.cycle?'detected':s.aborts?'recovered':'avoided'
- $('health').dataset.tone=broken||s.cycle?'bad':risk?'warn':''
- text('health',t(audit?deadlockStatus:broken?'broken':risk?'unsafeRisk':'healthy'))
- const locked=audit?Object.values(s.holders).filter(Boolean).length:0
- text('count',audit?locked:s.stock)
- $('count').parentNode.dataset.empty=audit?s.cycle:s.stock===0
- text('version',audit?(s.aborts?'40P01':''):('v'+s.v))
- text('owner',(audit?s.holders[7]:s.owner)||t('free'))
- text('orders',audit?s.holders[8]||t('free'):issued)
- const formula=t('totals')+' · '+s.stock+' + '+issued+' = '+(s.stock+issued)+(broken?' ≠ 1':'')
- const waits=buyers.filter(w=>s[w].need).map(w=>w+' → '+(s.holders[s[w].need]||t('free')))
- text('takeaway',audit?(waits.join(' · ')||t(deadlockStatus)):formula)
- $('takeaway').dataset.tone=broken||s.cycle?'bad':''
  $('decision').setAttribute('aria-pressed',position===decision(frames))
+ if(f.pair)displayPair(f.pair)
+ else displaySingle(f,s,finished)
+ displayControls(last,finished)
+}
+function displaySingle(f,s,finished) {
+ displayVault(s)
  for(const w of buyers){
   const lane=s[w],status=lane.status
   $(w).dataset.active=f.who===w
   text(w+'status',t(status))
-  $(w+'status').dataset.tone=['waiting','conflict','lost'].includes(status)?'warn':
-   ['failed','declined','rejected'].includes(status)?'bad':['done','reused'].includes(status)?'good':''
-  if(audit){
+  $(w+'status').dataset.tone=['waiting','conflict','lost','unknown','refundFailed','queued'].includes(status)?'warn':
+   ['failed','declined','rejected'].includes(status)?'bad':['done','reused','refunded','reconciled','staying'].includes(status)?'good':''
+  if(s.payment){
+    const p=s.payment
+    if(w==='A'){
+     text('AorderId',p.order)
+     text('Awrite',lane.stage??'—')
+     text('ArefundKey',p.key||'—')
+     text('Aattempts',p.attempts)
+     $('Aretry').disabled=!(finished||canRetry(f))
+     $('Aretry').title=t('retryRefundHint')
+    }else{
+     text('Bcharge',p.charge||'—')
+     text('Bamount','$'+p.captured)
+     text('Breturned','$'+p.refunded)
+     text('Brefund',p.refund||'—')
+    }
+  }else if(s.roster){
+    text(w+'saw',lane.seen??'—')
+    text(w+'planned',lane.stage===false?t('offDuty'):'—')
+    text(w+'attempt',lane.attempt)
+  }else if(s.holders){
     text(w+'held',lane.held.join(' + ')||'—')
     text(w+'need',lane.need||'—')
     text(w+'attempt',lane.attempt)
@@ -180,7 +275,8 @@ function display(){
   wire.dataset.flow=flow
   wire.innerHTML='<b>'+svg(flow||(['done','reused'].includes(status)?'check':w==='A'?'arrow':'left'))+'</b>'
  }
- text('actor',f.who==='S'?'SYS':'TX '+f.who)
+ text('syntax',s.payment && ['CAPTURE','SEND','RETRY','TIMEOUT','503','REFUND','REPLAY'].includes(f.op)?'API':'SQL')
+ text('actor',s.payment?t(f.who==='A'?'worker':'provider'):f.who==='S'?'SYS':'TX '+f.who)
  $('actor').dataset.who=f.who
  text('event',f.title[+zh])
  text('message',f.body[+zh])
@@ -188,6 +284,8 @@ function display(){
  $('sql').innerHTML=f.sql.replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replace(/\b(RETURNING|CONFLICT|ON|UPDATE|SELECT|FROM|WHERE|FOR|BEGIN|SET|COMMIT|ROLLBACK|INSERT|INTO|VALUES|AND)\b/g,'<b>$1</b>')
   .replace(/'[^']*'/g,'<i>$&</i>')
+}
+function displayControls(last,finished){
  $('seek').value=position
  $('seek').style.setProperty('--pct',position/last*100+'%')
  text('progress',pad(position)+' / '+pad(last))
@@ -209,12 +307,14 @@ function display(){
  else if(active.bottom>bounds.bottom)list.scrollTop+=active.bottom-bounds.bottom
 }
 function pause(){clearInterval(timer);timer=null}
-function seek(i){
+function seek(i,inspect=false){
  pause()
+ inspecting=inspect
  position=Math.max(0,Math.min(i,frames.length-1))
  display()
 }
 function run(){
+ inspecting=false
  if(position===frames.length-1)position=0
  timer=setInterval(()=>{
   position++
@@ -242,22 +342,40 @@ function reset(location='start'){
  pause()
  extra=[]
  rebuild()
- seek(location==='last'?frames.length-1:location==='decision'?decision(frames):0)
+ seek(location==='last'?frames.length-1:location==='decision'?decision(frames):0,location==='decision')
 }
 $('results').onclick=e=>{
  const btn=e.target.closest('[data-show]')
  if(!btn)return
+ compare=undefined
  mode=btn.dataset.show
  reset('last')
  $('play').focus({preventScroll:true})
  $('lab').scrollIntoView({block:'center'})
 }
 $('decision').onclick=()=>{
- seek(decision(frames))
+ seek(decision(frames),true)
  $('lab').scrollIntoView({block:'center'})
 }
-$('language').onclick=()=>{zh=!zh;initPanel();rebuild();display()}
+for(const id of ['en','zh']) {
+ $(id).onclick=()=>{
+  if(zh===(id==='zh'))return
+  zh=id==='zh'
+  initPanel()
+  rebuild()
+  display()
+ }
+}
+$('split').onclick=()=>{
+ compare=compare?undefined:mode==='atomic'?'unsafe':'atomic'
+ reset(inspecting?'decision':position===frames.length-1?'last':'start')
+}
+$('opponent').onchange=e=>{
+ compare=e.target.value
+ reset(inspecting?'decision':position===frames.length-1?'last':'start')
+}
 $('scenario').onchange=e=>{
+ compare=undefined
  scenario=e.target.value
  const config=scenarios[scenario]
  mode=config.start||config.options[0]
@@ -265,3 +383,21 @@ $('scenario').onchange=e=>{
 }
 initPanel()
 reset(scenario==='overselling'?'last':'start')
+
+function updateNavigation(chinese) {
+  const locale = chinese ? 'zh-Hant' : 'en'
+  const label = (english, traditional) => chinese ? traditional : english
+  const home = document.getElementById('portfolio')
+  home.href = 'https://nc-s.github.io/?lang=' + locale + '#projects'
+  home.setAttribute('aria-label',label('Back to NC-s portfolio in a new tab','在新分頁返回 NC-s 作品集'))
+  home.title = label('Back to portfolio','返回作品集')
+  document.getElementById('backLink').textContent = label('Portfolio','作品集')
+  document.getElementById('localCaption').textContent = label('Local simulation','本機模擬')
+  for (const id of ['en','zh']) {
+    document.getElementById(id).setAttribute('aria-pressed',String((id === 'zh') === !!chinese))
+  }
+  const share = document.getElementById('share')
+  share.title = label('Copy setup','複製設定')
+  share.setAttribute('aria-label',share.title)
+  document.getElementById('shareText').textContent = share.title
+}

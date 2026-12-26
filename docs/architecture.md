@@ -6,9 +6,12 @@ The page has a deterministic JavaScript model and a separate browser view. No da
 
 | Source | Responsibility |
 | --- | --- |
-| `src/engine/lab.mjs` | Registers seven scenarios and their allowed strategies. Resolves URL settings, runs the selected schedule and finds the turning point. |
+| `src/engine/lab.mjs` | Registers nine scenarios and their allowed strategies. Resolves URL settings, runs the selected schedule and finds the turning point. |
+| `src/engine/compare.mjs` | Aligns two independent Last ticket schedules around A’s write, receipt and commit. Each side retains its own step counter. |
 | `src/engine/events.mjs` | Creates a fresh experiment, two connection records and a journal. Each emission captures a deep copy of the current state. |
 | `src/scenarios/checkout.mjs` | Runs the four checkout stories, including staged receipts, failed attempts and serial retries. |
+| `src/scenarios/compensation.mjs` | Separates the local reservation, refund intent and provider ledger. Checks the refund before closing the job. |
+| `src/scenarios/skew.mjs` | Tracks two roster snapshots, pending departures, commit conflicts and the retry decision. |
 | `src/scenarios/retries.mjs` | Models two connections claiming a unique account and request key while competing for inventory. |
 | `src/scenarios/deadlock.mjs` | Tracks holders, requested lots, cycles, aborts and transaction attempts. |
 | `src/scenarios/isolation.mjs` | Compares B’s reads and conditional write across three isolation levels. |
@@ -34,8 +37,8 @@ Run `node build.mjs` after changes and `node build.mjs --check` before distribut
 
 | Command | Scope |
 | --- | --- |
-| `node --test tests/engine.test.mjs` | Checks all 25 configurations, independent snapshots, bilingual event content, stock conservation, exception paths and released locks. |
+| `node --test tests/engine.test.mjs` | Checks all 30 configurations and 12 ordered strategy pairs, independent snapshots, bilingual event content, stock conservation, exception paths and released locks. |
 | `node --test tests/browser.test.mjs` | Uses Playwright and Chromium for the built page, both languages, time controls, sharing, clipboard denial and phone layouts. |
 | `python3 tests/postgres.py` | Uses two independent sessions in a disposable PostgreSQL cluster. Confirms real blocking through `pg_blocking_pids`, then checks committed results, conflicts and recovery. |
 
-The PostgreSQL script runs representative SQL schedules independently of the browser. It checks the four stock strategies, rollback after an SQL error or a local decline, four overlapping request cases, three isolation levels and both lock orders. It does not simulate network loss, test a payment provider or compare every browser frame to a database trace. See the [quickstart](../README.md) for prerequisites.
+The PostgreSQL script runs representative SQL schedules independently of the browser. It checks the four stock strategies, rollback after an SQL error or a local decline, four overlapping request cases, three isolation levels, both lock orders and two write-skew schedules. The request checks compare every saved row, including incomplete claims, and try to reclaim the rolled-back key. The roster checks verify each row after both transactions finish. It does not simulate network loss, test a payment provider or compare every browser frame to a database trace. See the [quickstart](../README.md) for prerequisites.

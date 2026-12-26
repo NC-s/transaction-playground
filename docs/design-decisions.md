@@ -25,6 +25,12 @@ A write failure aborts A after the receipt is staged. The payment example models
 
 In **Lost response**, the database has already committed. A retries the same key to look up the receipt. On a completed checkout the **Retry** buttons append serial attempts. This exercise assumes a unique receipt key and distinct buyers. It does not test overlapping requests for the same key.
 
+## Reconcile a captured payment
+
+**Payment compensation** assumes an order intent survives a database error and a worker can save a separate refund job after rollback. The service records one full refund for the key RF-42 and the fixed charge CH-42. A timeout hides a successful refund from the worker. A service error leaves the money with the provider. The same retry handles both outcomes because the provider remembers the result for this key.
+
+The audit distinguishes the charge, the provider’s refund, the worker’s confirmation and reconciliation. The job closes only after the original amount and charge match the saved refund, the net charge is zero, no ticket was issued and stock is unchanged. This deterministic model omits key expiry, partial refunds and crashes between rollback and queueing. No payment service receives a request.
+
 ## Compare overlapping retries
 
 **Concurrent retries** fixes the account at 42 and the lot at 7. Fare is the only variable order field. The first writer claims a unique pair of account and key before updating stock. A competing insert for the same pair waits.
@@ -37,12 +43,14 @@ The exercise assumes the claim, inventory change and receipt share one database 
 
 ## Distinguish waiting, deadlocks and snapshot conflicts
 
-The audit owns no tickets. It locks two rows in opposite order or ascending order. The cycle chooses B as the victim for reproducibility. Real PostgreSQL may choose either transaction. A deadlock error (`40P01`) releases the victim’s locks and the victim restarts the entire audit after the survivor finishes. Consistent ordering avoids this cycle while still allowing a wait.
+The audit owns no tickets. It locks two rows in opposite order or ascending order. The cycle chooses B as the victim for reproducibility. Real PostgreSQL may choose either transaction. A deadlock error (`40P01`) releases the victim’s locks and the victim restarts the entire audit after the survivor finishes. The display distinguishes a broken cycle, a retry in progress and recovery after both commits. Consistent ordering avoids this cycle while still allowing a wait.
 
-In **Isolation levels**, B reads before and after A commits. Read Committed gives the second read a fresh snapshot. Repeatable Read and Serializable both preserve B’s old observation in this schedule. B’s conflicting update fails with `40001` and the transaction restarts. The exercise cannot demonstrate the distinction between those two levels for anomalies such as write skew across separate rows.
+In **Isolation levels**, B reads before and after A commits. Read Committed gives the second read a fresh snapshot. Repeatable Read and Serializable both preserve B’s old observation in this schedule. B’s conflicting update fails with `40001` and the transaction restarts. The separate **Write skew** experiment distinguishes these two levels.
+
+In that schedule each session counts two people on duty, then updates its own row. Under Repeatable Read, both departures commit. Under Serializable, B’s commit fails with `40001` in this order. B repeats the count in a new transaction and skips the update because only one person remains. The database test verifies both schedules using separate sessions. Different timings can change where an error appears or which session must retry.
 
 ## Keep sharing reproducible
 
-Only the language, scenario and strategy identify the setup. Unsupported scenarios and incompatible strategies fall back to safe predefined choices for display. Web links use the current origin and pathname. Local file sharing emits only settings so recipients never receive the sender’s filesystem path. The UI keeps playback, appended attempts and speed in memory.
+The language, scenario and strategy identify the setup. Last ticket also accepts a different valid strategy for paired replay. Unsupported scenarios and incompatible strategies fall back to safe predefined choices for display. Web links use the current origin and pathname. Local file sharing emits only settings so recipients never receive the sender’s filesystem path. The UI keeps playback, appended attempts and speed in memory.
 
 The [verification guide](architecture.md) explains the independent browser and database checks.

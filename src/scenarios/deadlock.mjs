@@ -62,3 +62,11 @@ export function deadlock(policy) {
   close('B',false)
   return events
 }
+
+// Releasing the victim's locks breaks the cycle before either audit finishes.
+export function auditStatus(s) {
+  if(s.cycle) return 'detected'
+  if(!s.aborts) return 'avoided'
+  if(s.A.status==='done' && s.B.status==='done') return 'recovered'
+  return s.B.attempt>1?'retrying':'cycleBroken'
+}

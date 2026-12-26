@@ -9,22 +9,41 @@
 <style>__STYLE__</style>
 </head>
 <body>
-<header><div class="wrap bar">
-  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10l13-7 13 7-13 7z" fill="#6de5da24"/><path d="m3 16 13 7 13-7M3 22l13 7 13-7"/></svg>NC-s <small>Data Lab</small></div>
-  <div class="action"><small><i class="dot"></i><span data-t="local"></span></small><button class="link" id="share" data-t="share"></button><button id="language">繁中</button></div>
-</div></header>
+<header class="lab-head">
+  <nav class="lab-nav wrap" aria-label="NC-s">
+    <a id="portfolio" href="https://nc-s.github.io/?lang=en#projects" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+      <svg class="lab-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10 16 3l13 7-13 7z" fill="currentColor" fill-opacity=".15"/><path d="m3 16 13 7 13-7M3 22l13 7 13-7"/><path d="m11 10 5-2.8 5 2.8-5 2.7Z" stroke="none" fill="currentColor"/></svg>
+      <strong>NC-s</strong>
+      <span id="backLink" class="lab-back">Portfolio</span>
+      <svg class="exit-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+    </a>
+    <div class="nav-tools">
+      <span class="local-caption" id="localCaption">Local simulation</span>
+      <button type="button" id="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-6 1-2 2a4 4 0 0 0 6 6l2-2m-4-8 2-2a4 4 0 1 1 6 6l-2 2"/></svg><span id="shareText">Copy setup</span></button>
+      
+      <div role="group" aria-label="Language / 語言" class="locales">
+        <button lang="en" aria-label="English" id="en" aria-pressed="true">EN</button>
+        <button lang="zh-Hant" aria-label="繁體中文" id="zh" aria-pressed="false">繁中</button>
+      </div>
+    </div>
+  </nav>
+</header>
 <main class="wrap">
-  <div class="intro"><div><h1 data-t="title"></h1><p id="summary"></p></div>
+  <div class="intro"><div><h1 id="labTitle" data-t="title"></h1><p id="summary"></p></div>
     <button class="link" id="jump"><span data-t="compare"></span><i data-icon="down"></i></button>
   </div>
   <div class="tools">
-    <div class="picker"><label for="scenario"><small data-t="scenario"></small></label><select id="scenario"></select></div>
+    <div class="picker"><label for="scenario"><small data-t="scenario"></small></label><select id="scenario"></select><button id="split" aria-pressed="false" aria-controls="duel"><i data-icon="compare"></i><span data-t="sideBySide"></span></button></div>
     <div class="methods"><small id="guardLabel" data-t="guard"></small><div class="group" id="guard" role="group" aria-labelledby="guardLabel"></div></div>
   </div>
   <div id="copied" role="status"></div>
   <input readonly id="fallback" hidden data-hint="share">
   <section class="shell" id="lab">
     <div class="caption"><p><i data-icon="info"></i><span id="strategy"></span></p><div class="tag" id="health"></div></div>
+    <div id="duel" hidden>
+      <article id="primarySale"><div class="over"><h2 id="primaryTitle"></h2><small id="primaryStep"></small></div><div id="primaryStats"></div></article>
+      <article id="otherSale"><div class="over"><select id="opponent" data-hint="otherStrategy"></select><small id="otherStep"></small></div><div id="otherStats"></div></article>
+    </div>
     <div class="deck">
       <article class="tx" id="A"></article>
       <div id="wa" class="wire" aria-hidden="true"></div>
@@ -39,7 +58,7 @@
     </div>
     <div class="trace">
       <div aria-live="polite" aria-atomic="true"><div class="prompt"><small id="actor"></small><h3 id="event"></h3></div><p id="message"></p></div>
-      <div class="statement"><small>SQL</small><code id="sql"></code></div>
+      <div class="statement"><small id="syntax">SQL</small><code id="sql"></code></div>
     </div>
     <div class="transport" role="group" data-hint="controls">
       <div class="frame">
@@ -52,15 +71,15 @@
         </div>
         <div class="meter"><input id="seek" type="range" min="0" value="0" data-hint="seek"><span id="progress" class="mono"></span></div>
         <button id="speed"></button>
+        <button id="decision" class="link"><i data-icon="race"></i><span data-t="turn"></span></button>
       </div>
     </div>
   </section>
   <div class="inspectbar"><div><span class="pulse"></span><span id="takeaway"></span></div>
-    <button id="decision" class="link"><i data-icon="race"></i><span data-t="turn"></span></button>
   </div>
   <div class="lower">
     <section class="sheet">
-      <div class="view"><h2><i data-icon="log"></i><span data-t="timeline"></span></h2><small data-t="inspect"></small></div>
+      <div class="view"><h2><i data-icon="log"></i><span id="timelineTitle"></span></h2><small data-t="inspect"></small></div>
       <ol class="timeline" id="events"></ol>
     </section>
     <section class="sheet" id="outcomes" tabindex="-1">
