@@ -294,6 +294,12 @@ def deadlock(a, b):
     print("PASS deadlock, one victim, recovery and ordered row acquisition")
 
 
+REFUND_SCAN = """INSERT INTO refund_jobs(charge,amount,key)
+              SELECT charge,amount,refund_key FROM intents i
+              WHERE charge IS NOT NULL AND amount>0 AND sale_status='cancelled'
+                AND NOT EXISTS (SELECT 1 FROM sale_receipts r WHERE r.order_id=i.id)
+              ON CONFLICT (charge) DO NOTHING RETURNING charge;"""
+
 def recover_payment(a, b):
     """Lose a worker after rollback, race its replacement and retry a lost reply.
 
@@ -317,11 +323,7 @@ def recover_payment(a, b):
           ('O-46','CH-46',40,'RF-46','cancelled');
         INSERT INTO sale_receipts VALUES ('O-43'),('O-46');
     """)
-    scan = """INSERT INTO refund_jobs(charge,amount,key)
-              SELECT charge,amount,refund_key FROM intents i
-              WHERE charge IS NOT NULL AND sale_status='cancelled'
-                AND NOT EXISTS (SELECT 1 FROM sale_receipts r WHERE r.order_id=i.id)
-              ON CONFLICT (charge) DO NOTHING RETURNING charge;"""
+    scan = REFUND_SCAN
     # Unpaid, live, sold and conflicting receipt records are all excluded.
     assert b.query(scan) == ""
     # The saved charge is already committed. Simulate a failed stock update.
@@ -389,6 +391,82 @@ def recover_payment(a, b):
     print("PASS two reconcilers close the matching job once and a rescan creates no job")
 
 
+def resolve_interrupted_order(a, b):
+    """A paid, pending order after rollback has two possible terminal outcomes.
+
+    The decisions table models final records from the order service. All
+    writers of terminal outcomes must first claim this same pending intent.
+    A missing receipt, the age of a charge and the crash are never authority.
+    """
+    a.query(RESET + """
+        TRUNCATE sale_receipts, intents, refund_jobs, provider_refunds;
+        CREATE TABLE decisions(
+          order_id text PRIMARY KEY, charge text NOT NULL, amount integer NOT NULL,
+          outcome text NOT NULL CHECK(outcome IN ('sold','cancelled')));
+        INSERT INTO intents VALUES ('O-42','CH-42',40,'RF-42','pending');
+    """)
+    cancel = """UPDATE intents i SET sale_status='cancelled'
+                FROM decisions d
+                WHERE i.id='O-42' AND i.sale_status='pending'
+                  AND d.order_id=i.id AND d.charge=i.charge AND d.amount=i.amount
+                  AND d.outcome='cancelled'
+                  AND NOT EXISTS (SELECT 1 FROM sale_receipts r WHERE r.order_id=i.id)
+                RETURNING i.charge;"""
+    sell = """UPDATE intents SET sale_status='sold'
+              WHERE id='O-42' AND sale_status='pending' RETURNING id;"""
+    with contextlib.closing(Session(a.env)) as interrupted:
+        assert interrupted.query("BEGIN;" + COND) == "0"
+        interrupted.query("ROLLBACK;")
+        # Exit before there is any final cancellation record.
+    assert b.query(READ + ";") == "1|0"
+    assert b.query(cancel + REFUND_SCAN) == ""
+    assert b.query("SELECT sale_status FROM intents;") == "pending"
+    assert b.query("SELECT count(*) FROM refund_jobs;") == "0"
+    print("PASS disconnect before cancellation leaves the charge pending without a refund")
+
+    for record in ("'O-42','CH-42',40,'sold'", "'O-99','CH-42',40,'cancelled'",
+                   "'O-42','CH-99',40,'cancelled'", "'O-42','CH-42',39,'cancelled'"):
+        assert a.query(f"BEGIN; INSERT INTO decisions VALUES ({record});" + cancel + REFUND_SCAN) == ""
+        a.query("ROLLBACK;")
+    terminal = "INSERT INTO decisions VALUES ('O-42','CH-42',40,'cancelled');"
+    assert a.query("BEGIN; INSERT INTO sale_receipts VALUES ('O-42');" + terminal + cancel + REFUND_SCAN) == ""
+    a.query("ROLLBACK;")
+    print("PASS a sale receipt or a mismatched order decision prevents cancellation")
+
+    # A different worker can finish the sale while the replacement is checking.
+    # A stale cancellation delivery must recheck the pending predicate after waiting.
+    assert a.query("BEGIN;" + sell + COND) == "O-42\n0"
+    a.query("INSERT INTO sale_receipts VALUES ('O-42');")
+    b.query(terminal)  # A cancellation message arrives while the sale holds the lock.
+    b.send(cancel)
+    a.wait_for_block(b)
+    a.query("COMMIT;")
+    assert b.receive() == ""
+    assert b.query(REFUND_SCAN) == ""
+    assert a.query("SELECT sale_status FROM intents; SELECT count(*) FROM sale_receipts;") == "sold\n1"
+    assert a.query("SELECT count(*) FROM refund_jobs;") == "0"
+    print("PASS a committed sale wins the row lock and a stale cancellation queues nothing")
+
+    # Restore the pending fixture for the opposite outcome. The order service
+    # confirms cancellation. Save it and the unique job in one transaction.
+    a.query(RESET + """TRUNCATE sale_receipts, intents, decisions;
+                       INSERT INTO intents VALUES ('O-42','CH-42',40,'RF-42','pending');""")
+    a.query(terminal)
+    assert a.query("BEGIN;" + cancel + REFUND_SCAN) == "CH-42\nCH-42"
+    a.query("ROLLBACK;")
+    assert b.query("SELECT sale_status FROM intents; SELECT count(*) FROM refund_jobs;") == "pending\n0"
+    assert a.query("BEGIN;" + cancel + REFUND_SCAN) == "CH-42\nCH-42"
+    b.send(sell)
+    a.wait_for_block(b)
+    a.query("COMMIT;")
+    assert b.receive() == ""
+    assert b.query(cancel + REFUND_SCAN) == ""
+    assert b.query("SELECT * FROM refund_jobs;") == "CH-42|40|RF-42|"
+    assert b.query("SELECT sale_status FROM intents; SELECT count(*) FROM sale_receipts;") == "cancelled\n0"
+    assert b.query(READ + ";") == "1|0"
+    print("PASS a matching cancellation and one job commit together and block a late sale")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--loopback", action="store_true", help="use a local random port and SCRAM")
@@ -406,3 +484,4 @@ if __name__ == "__main__":
         write_skew(a, b)
         deadlock(a, b)
         recover_payment(a, b)
+        resolve_interrupted_order(a, b)
