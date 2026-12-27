@@ -140,9 +140,9 @@ function displayVault(s) {
  if(s.payment){
   const p=s.payment,net=p.captured-p.refunded
   const due=net>0 && s.intent.cancelled
-  const status=s.orderResult==='pending'?'unresolved':s.orderResult==='sold'?'ticketed':['unlinked','located'].includes(s.A.status)?s.A.status:s.A.status==='manualReview'?'manualReview':p.reconciled?'reconciled':p.refund?'review':due?'outstanding':net?'paid':'ready'
+  const status=['unlinked','located'].includes(s.A.status)?s.A.status:s.A.status==='manualReview'?'manualReview':p.reconciled?'reconciled':p.refund?'review':due?'outstanding':net?'paid':'ready'
   const formula=t('cashFlow')+' · $'+p.captured+' − $'+p.refunded+' = $'+net+' · '+t('left')+' '+s.stock
-  badge(status,due?'bad':s.orderResult==='pending'?'warn':p.refund&&!p.reconciled?'warn':'','$'+net,!net,'USD',Object.keys(s.refunds).length,issued,formula)
+  badge(status,due?'bad':p.refund&&!p.reconciled?'warn':'','$'+net,!net,'USD',Object.keys(s.refunds).length,issued,formula)
  } else if(s.roster) {
   const count=buyers.filter(w=>s.roster[w]).length
   const duty=w=>t(s.roster[w]?'onDuty':'offDuty')
@@ -200,8 +200,8 @@ function comparison(p){
  if(last.roster) return last.roster.B?[t('oneStays'),'good']:[t('nobody'),'bad']
  if(last.payment) {
   const {attempts,reconciled}=last.payment
-  const result=last.orderResult==='sold'?t('ticketed'):last.orderResult==='pending'?t('unresolved'):last.A.status==='manualReview'?t('manualReview'):reconciled?t('refundOnce'):t('outstanding')
-  return [result+' · '+attempts+' '+t(attempts===1?'sentOnce':'sent'),reconciled||last.orderResult==='sold'?'good':last.orderResult==='pending'?'warn':'bad']
+  const result=last.A.status==='manualReview'?t('manualReview'):reconciled?t('refundOnce'):t('outstanding')
+  return [result+' · '+attempts+' '+t(attempts===1?'sentOnce':'sent'),reconciled?'good':'bad']
  }
  if(scenario==='deadlock') return [t(last.aborts?'rolled':'orderedDone'),last.aborts?'warn':'good']
  if(scenario==='isolation'){
@@ -223,7 +223,6 @@ function rebuild(){
  $('lab').dataset.paired=!!compare
  $('split').hidden=scenario!=='overselling'
  $('recovery').hidden=scenario!=='compensation'
- $('gapChoice').hidden=scenario!=='compensation'
  $('outcomes').dataset.scenario=scenario
  text('outcomeTiming',t(scenario==='isolation'?'snapshot':scenario==='compensation'?'timing':'finish'))
  $('split').setAttribute('aria-pressed',!!compare)
@@ -285,19 +284,15 @@ function displayRecovery(f,s){
  $('workerState').dataset.tone=s.worker==='offline'?'bad':'good'
  text('jobState',t(!job?'empty':job.review?'manualReview':job.done?'closed':'queuedJob'))
  $('jobState').dataset.tone=job?.review?'bad':job?.done?'good':job || s.worker==='offline'?'warn':''
- const advance={ABORT:'beforeCancel',PRESAVE:'lookupAction',LOOKUP:'saveAction',SCAN:'queueAction',SEND:'replyAction',RETRY:'replyAction'}
- const decisionAction={INTERRUPT:'checkOrder',CHECK:'saleReply',SOLD:'revisit'}
- const action=decisionAction[f.op] || (f.op==='CRASH'?'restart':f.op==='RESTART'?'recover':
+ const advance={PRESAVE:'lookupAction',LOOKUP:'saveAction',SCAN:'queueAction',SEND:'replyAction',RETRY:'replyAction'}
+ const action=f.op==='CRASH'?'restart':f.op==='RESTART'?'recover':
    p.reconciled || job?.review?'crash':advance[f.op]?'advanceRefund':
-   p.confirmed?'reconcile':canRetry(f)?'resend':job?'dispatch':'crash')
- $('gapChoice').hidden=s.orderResult==='pending'||f.op==='SOLD'
+   p.confirmed?'reconcile':canRetry(f)?'resend':job?'dispatch':'crash'
  if(action==='advanceRefund')text('advanceRefund',t(advance[f.op]))
  text('reconcileLabel',t(stage==='PARTIAL'?'verify':'closeJob'))
  text('crashLabel',t(s.payment.reconciled || job?.review?'crashAgain':'crash'))
  const moveFocus=$('recovery').contains(document.activeElement)
- for(const button of $('recovery').querySelectorAll('button')){
-  button.hidden=button.id!==action && !(f.op==='CHECK' && button.id==='cancelReply')
- }
+ for(const button of $('recovery').querySelectorAll('button'))button.hidden=button.id!==action
  if(moveFocus)$(action).focus({preventScroll:true})
 }
 function displaySingle(f,s,finished) {
@@ -306,8 +301,8 @@ function displaySingle(f,s,finished) {
   const lane=s[w],status=lane.status
   $(w).dataset.active=f.who===w
   text(w+'status',t(status))
-  $(w+'status').dataset.tone=['unresolved','waiting','conflict','lost','unknown','refundFailed','queued','restarted','found'].includes(status)?'warn':
-   ['failed','declined','rejected','crashed','partial','manualReview'].includes(status)?'bad':['ticketed','done','reused','refunded','reconciled','staying'].includes(status)?'good':''
+  $(w+'status').dataset.tone=['waiting','conflict','lost','unknown','refundFailed','queued','restarted','found'].includes(status)?'warn':
+   ['failed','declined','rejected','crashed','partial','manualReview'].includes(status)?'bad':['done','reused','refunded','reconciled','staying'].includes(status)?'good':''
   if(s.payment){
     const p=s.payment
     if(w==='A'){
@@ -357,8 +352,8 @@ function displaySingle(f,s,finished) {
   wire.dataset.flow=flow
   wire.innerHTML='<b>'+svg(flow||(['done','reused'].includes(status)?'check':w==='A'?'arrow':'left'))+'</b>'
  }
- text('syntax',['INTERRUPT','CRASH','RESTART','PRESAVE'].includes(f.op)?t('process'):s.payment && ['CHECK','SOLD','LOOKUP','CAPTURE','SEND','RETRY','TIMEOUT','503','REFUND','REPLAY'].includes(f.op)?'API':'SQL')
- const workerStep=['INTERRUPT','CHECK','AUTHORIZE','CRASH','RESTART','SCAN','QUEUE','SEND','RETRY','RECONCILE','REVIEW'].includes(f.op)
+ text('syntax',['CRASH','RESTART','PRESAVE'].includes(f.op)?t('process'):s.payment && ['LOOKUP','CAPTURE','SEND','RETRY','TIMEOUT','503','REFUND','REPLAY'].includes(f.op)?'API':'SQL')
+ const workerStep=['CRASH','RESTART','SCAN','QUEUE','SEND','RETRY','RECONCILE','REVIEW'].includes(f.op)
  text('actor',s.payment?t(workerStep?'process':f.who==='A'?'worker':'provider'):f.who==='S'?'SYS':'TX '+f.who)
  $('actor').dataset.who=f.who
  text('event',f.title[+zh])
@@ -373,21 +368,16 @@ function displayControls(last,finished){
  $('seek').setAttribute('aria-valuetext',position+' / '+last+' · '+(frames[position].pair?frames[position].pair.map(p=>p.frame.title[+zh]).join(' / '):frames[position].title[+zh]))
  $('seek').style.setProperty('--pct',position/last*100+'%')
  // A halted audit is a prefix. Only a deliberate operator action can extend it.
- const op=frames[position].op
- const gate=finished && ({
-   CRASH:['stopped','restart','resumeAction'],
-   RESTART:['scanDue','recover','scanAction'],
-   INTERRUPT:['stopped','checkOrder','checkAction'],
-   CHECK:['chooseResult','','step']
- })[op]
- text('progress',gate?t(gate[0]):pad(position)+' / '+pad(last))
- $('next').dataset.gate=gate?gate[1]:''
- text('nextLabel',t(gate?gate[2]:'step'))
- if(gate)$('seek').setAttribute('aria-valuetext',t(gate[0])+' · '+frames[position].title[+zh])
+ const halted=finished && ['CRASH','RESTART'].includes(frames[position].op)
+ const restart=frames[position].op==='CRASH'
+ text('progress',halted?t(restart?'stopped':'scanDue'):pad(position)+' / '+pad(last))
+ $('next').dataset.gate=halted?(restart?'restart':'recover'):''
+ text('nextLabel',halted?t(restart?'resumeAction':'scanAction'):t('step'))
+ if(halted)$('seek').setAttribute('aria-valuetext',t(restart?'stopped':'scanDue')+' · '+frames[position].title[+zh])
  $('play').innerHTML=svg(timer?'pause':'play')+t(timer?'pause':finished?'replay':'play')
  $('back').disabled=position===0
  $('end').disabled=finished
- $('next').disabled=finished && !gate?.[1]
+ $('next').disabled=finished && !halted
  text('speed',rate+'×')
  $('speed').title=t('speed')
  $('speed').setAttribute('aria-label',t('speed')+' '+rate+'×')
@@ -467,21 +457,6 @@ $('recovery').addEventListener('click',e=>{
   if(top<0 || top>90)$('recovery').scrollIntoView({block:'start'})
  }
 })
-// Choosing a different service reply starts a fresh branch. Inspecting the
-// same path again retains the earlier retries, as for the ordinary crash.
-$('beforeCancel').onclick=()=>{
- pause()
- recovery='before-cancel'
- extra=[]
- rebuild()
- seek(frames.length-1)
- $('checkOrder').focus({preventScroll:true})
- $('recovery').scrollIntoView({block:'nearest'})
-}
-$('checkOrder').onclick=()=>recoverTo('pending','CHECK')
-$('revisit').onclick=()=>seek(frames.findIndex(f=>f.op==='CHECK'))
-$('saleReply').onclick=()=>recoverTo('sold','SOLD')
-$('cancelReply').onclick=()=>recoverTo('cancelled','AUTHORIZE')
 $('crash').onclick=()=>recoverTo('crashed','CRASH')
 $('restart').onclick=()=>recoverTo('restarted','RESTART')
 $('recover').onclick=()=>recoverTo('recovered','QUEUE')

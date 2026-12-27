@@ -535,17 +535,3 @@ main h1#labTitle {
  #recovery dl>div+div::before{top:7px}
  #intentState{letter-spacing:-.02em;text-wrap:balance}
 }
-
-/* Order outcomes are alternatives, never consecutive refund actions. */
-#gapChoice{display:flex;justify-content:flex-end;padding:0 22px;background:#101923;border-bottom:1px solid var(--line)}
-#beforeCancel{color:#c1d5e2;text-decoration:underline;text-underline-offset:3px;font-size:12px}
-.recovery-actions:has(#saleReply:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:345px}
-.recovery-actions:has(#saleReply:not([hidden])) button{padding:5px 8px;line-height:1.25}
-@media(max-width:1020px){
- #recovery:has(#saleReply:not([hidden])){display:grid;grid-template-columns:1fr;gap:8px}
- .recovery-actions:has(#saleReply:not([hidden])){max-width:none;margin:0}
-}
-@media(max-width:640px){
- #gapChoice{justify-content:center;padding:0 12px}
- #beforeCancel{width:100%;min-height:36px}
-}

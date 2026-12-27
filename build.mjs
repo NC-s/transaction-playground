@@ -12,8 +12,8 @@ const bundle=files.map(name=>read('src/'+name+'.mjs')
   .replace(/^import .*? from .*?$/gm,'').replace(/^export /gm,'')).join('\n')
 // Bundle the saved PostgreSQL run as text. Never execute its contents.
 const evidence=read('docs/postgres-17.txt').trim()
-if(!evidence.startsWith('PostgreSQL 17.12 ') || evidence.split('\n').length!==26 ||
-    evidence.match(/^PASS /gm)?.length!==25)throw Error('Unexpected PostgreSQL report')
+if(!evidence.startsWith('PostgreSQL 17.12 ') || evidence.split('\n').length!==22 ||
+    evidence.match(/^PASS /gm)?.length!==21)throw Error('Unexpected PostgreSQL report')
 const guide=read('src/companion.js').replace('__PG_OUTPUT__',()=>JSON.stringify(evidence).replaceAll('<','\\u003c'))
 const html=read('src/ui/template.html')
  .replace('__STYLE__',()=>read('src/ui/theme.css')+'\n'+read('src/companion.css'))

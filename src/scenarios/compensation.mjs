@@ -11,20 +11,6 @@ export function lookupCapture(intent, records) {
   return hit.charge
 }
 
-// The service response is a fixture for this checkout attempt. The refund
-// worker may only accept a matching final cancellation. A ticket, an active
-// write or a prior job takes precedence over a stale cancellation message.
-export function canAcceptCancellation(s,reply){
-  const {intent:i,payment:p}=s
-  return Boolean(s.worker==='online' && s.orderResult==='pending' &&
-    reply?.outcome==='cancelled' && i?.charge && i.key && !i.cancelled &&
-    reply.order===i.order && reply.charge===i.charge && reply.amount===i.amount &&
-    p.order===i.order && p.charge===i.charge && p.captured===i.amount &&
-    i.amount>0 && p.refunded===0 && !p.refund && !p.attempts &&
-    s.owner===null && s.A.stage===null && s.stock===1 &&
-    !Object.keys(s.receipts).length && !s.jobs[i.charge] && !s.refunds[i.key])
-}
-
 // A missing receipt alone is ambiguous. A terminal cancellation prevents
 // recovery from picking up a payment while checkout is still in flight.
 export function missingRefund(s){
@@ -96,57 +82,13 @@ export function compensation(mode,retries=[],recovery) {
   emit('A','UPDATE',['Reserve the ticket locally','在本機暫存扣票'],['The inventory change is private. The charge is already visible at the provider.','庫存變更尚未提交，服務商已記錄扣款。'],'BEGIN;\nUPDATE stock SET qty = qty - 1\nWHERE lot = 7 AND qty > 0 RETURNING qty;')
   s.owner=null
   order.stage=null
-  const earlier=['before-cancel','pending','sold','cancelled'].includes(recovery)
-  if(earlier){
-    // Inventory rolled back, but this order is still open. A different
-    // checkout attempt could yet complete against the same saved charge.
-    s.orderResult='pending'
-    order.status='unresolved'
-    emit('A','ABORT',['Roll back inventory only','只回滾庫存交易'],
-      ['The stock change was undone. The saved charge remains and the order has no final outcome.',
-       '庫存變更已撤銷。扣款紀錄仍在，訂單尚無最終結果。'],'ROLLBACK;')
-    s.worker='offline'
-    order.status='crashed'
-    emit('A','INTERRUPT',['Crash before cancellation','保存取消紀錄前當機'],
-      ['The worker stopped before a cancellation could be saved. An empty queue does not prove that a refund is due.',
-       '工作程序在保存取消決定前中斷。即使佇列為空，也無法確定需要退款。'],
-      'order = pending  •  worker = offline',true)
-    if(recovery==='before-cancel')return events
-    s.worker='online'
-    order.status='unresolved'
-    emit('A','CHECK',['Wait for the order service','等候訂單服務確認'],
-      ['The restarted worker found neither a receipt nor a cancellation. Simulate the order service’s final reply. The worker cannot decide to refund on its own.',
-       '重啟後找不到售票收據，亦沒有取消紀錄。請模擬訂單服務的最終回應。工作程序不能自行決定退款。'],
-      'GET /orders/O-42\n200  pending  •  CH-42')
-    if(recovery==='pending')return events
-    if(recovery==='sold'){
-      // A second checkout committed the stock change and receipt together.
-      s.orderResult='sold'
-      s.receipts[order.key]='R-101'
-      s.stock=0
-      s.v++
-      order.status='ticketed'
-      emit('A','SOLD',['A retry completed the sale','另一個程序已完成售票'],
-        ['Receipt R-101 confirms one ticket against the existing charge. Keep the $40 payment. A late cancellation cannot reopen this order.',
-         '收據 R-101 確認已沿用原有扣款售出一張票。保留 40 美元付款，遲到的取消訊息不能重新開啟訂單。'],
-        'GET /orders/O-42\n200  sold  •  R-101  •  CH-42')
-      return events
-    }
-    const reply={outcome:'cancelled',order:'O-42',charge:'CH-42',amount:40}
-    if(!canAcceptCancellation(s,reply))throw Error('Cancellation requires a matching pending checkout')
-    // Publish both writes in one journal snapshot, like the database commit.
-    s.orderResult='cancelled'
-    intent.cancelled=true
-    task={...intent}
-  }else{
-    order.status='failed'
-    intent.cancelled=true
-    emit('A','ROLLBACK',['Inventory write fails','庫存寫入失敗'],['After rollback, save the cancellation in a separate transaction. The customer paid $40 and has no ticket.','訂票交易回滾後，以另一筆交易保存取消紀錄。顧客已支付 40 美元，卻沒有取得票券。'],"ROLLBACK;\nUPDATE orders SET cancelled = true\nWHERE id = 'O-42';",true)
-    task={...intent}
-  }
+  order.status='failed'
+  intent.cancelled=true
+  emit('A','ROLLBACK',['Inventory write fails','庫存寫入失敗'],['After rollback, save the cancellation in a separate transaction. The customer paid $40 and has no ticket.','訂票交易回滾後，以另一筆交易保存取消紀錄。顧客已支付 40 美元，卻沒有取得票券。'],"ROLLBACK;\nUPDATE orders SET cancelled = true\nWHERE id = 'O-42';",true)
+  task={...intent}
   // A stopped schedule ends at the last operator action. Jumping to the
   // end cannot fast-forward through a crash that nobody has addressed.
-  if(recovery && !earlier){
+  if(recovery){
     task=null
     s.worker='offline'
     order.status='crashed'
@@ -168,22 +110,7 @@ export function compensation(mode,retries=[],recovery) {
   const job=jobs[task.charge]
   payment.key=job.key
   order.status='queued'
-  if(earlier){
-    emit('A','AUTHORIZE',['Confirm cancellation and queue a refund','確認取消並排入退款'],
-      ['The order service confirmed cancellation for O-42 and the $40 charge CH-42. The order was still pending and had no receipt. One transaction records cancellation and queues RF-42.',
-       '訂單服務確認取消 O-42，扣款 CH-42 和 40 美元金額相符。訂單仍在處理中，沒有售票收據。以同一筆交易保存取消紀錄及排入退款 RF-42。'],
-      `WITH approved AS (
-  UPDATE orders o SET status = 'cancelled'
-  FROM decisions d
-  WHERE o.id = 'O-42' AND o.status = 'pending'
-    AND d.order_id = o.id AND d.outcome = 'cancelled'
-    AND d.charge = o.charge AND d.amount = o.amount
-    AND NOT EXISTS (SELECT 1 FROM receipts WHERE order_id = o.id)
-  RETURNING o.charge, o.refund_key, o.amount
-)
-INSERT INTO jobs (charge, key, amount)
-SELECT * FROM approved;`)
-  }else emit('A','QUEUE',['Queue one refund','排入一筆退款'],['A separate transaction saves one refund job for CH-42. The worker will reuse RF-42 and the same amount on every attempt.','另一筆交易為 CH-42 保存一項退款工作。每次嘗試均沿用 RF-42 和相同金額。'],"INSERT INTO jobs (charge, key, amount)\nVALUES ('CH-42', 'RF-42', 40)\nON CONFLICT (charge) DO NOTHING;")
+  emit('A','QUEUE',['Queue one refund','排入一筆退款'],['A separate transaction saves one refund job for CH-42. The worker will reuse RF-42 and the same amount on every attempt.','另一筆交易為 CH-42 保存一項退款工作。每次嘗試均沿用 RF-42 和相同金額。'],"INSERT INTO jobs (charge, key, amount)\nVALUES ('CH-42', 'RF-42', 40)\nON CONFLICT (charge) DO NOTHING;")
 
   function deliver() {
     const {key,charge,amount:captured}=job

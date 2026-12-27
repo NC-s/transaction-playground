@@ -29,25 +29,13 @@ In **Lost response**, the database has already committed. A retries the same key
 
 **Payment compensation** saves an order intent with a stable refund key RF-42. After the provider captures $40, a separate commit links charge CH-42 to the order. The subsequent inventory rollback therefore releases the ticket and leaves enough information to recover the payment.
 
-After rollback, a separate commit records a terminal cancellation. A crash between that commit and queue insertion loses the worker’s volatile task. Restart alone leaves the queue empty. The recovery worker searches for a paid, cancelled order with neither a receipt nor a job. It skips an in-flight checkout even if a receipt is missing. It restores the charge, amount and key from the saved intent. A unique charge constraint protects the job insert. The model assumes cancellation is final. The [earlier crash](../README.md#what-if-the-worker-crashed-before-saving-the-cancellation) leaves a paid order pending without a final decision.
-
-### Wait for a final order decision
-
-The refund worker has no authority to cancel an order. After the earlier crash, it waits for the order service even when the inventory transaction rolled back and there is no receipt. Replaying a pending run keeps the order pending. The simulation has no time limit for this wait. In practice, an unavailable decision would need investigation.
-
-**Sale confirmed** models a competing checkout that completed the sale against the original charge. Its receipt excludes a refund. **Try the other outcome** returns to the earlier snapshot to explore a different sequence of events. The committed sale remains final in its own run.
-
-**Cancellation confirmed** models a trusted final decision for the same order, charge and amount. The browser accepts it only while the order is still pending and the inventory write has ended, with no receipt, job or refund. Cancellation and queue insertion become visible together. Sending the refund is a separate step.
-
-The PostgreSQL tests supply simulated order-service decisions in a `decisions` table. Both writers must claim the same pending order row before issuing a ticket or recording cancellation. A waiting writer rechecks the status when the lock becomes available. Each test waits for actual contention and verifies the result after commit. This depends on all checkout writers following that protocol. The exercise assumes a trusted service and covers neither authentication nor message delivery guarantees.
-
-### Verify the refund
+After rollback, a separate commit records a terminal cancellation. A crash between that commit and queue insertion loses the worker’s volatile task. Restart alone leaves the queue empty. The recovery worker searches for a paid, cancelled order with neither a receipt nor a job. It skips an in-flight checkout even if a receipt is missing. It restores the charge, amount and key from the saved intent. A unique charge constraint protects the job insert. The model assumes cancellation is final. A crash between rollback and saving the cancellation would require a separate process to resolve the outstanding order.
 
 The service stores one result per refund key. Each request asks for the full $40. A timeout hides a successful refund from the worker. A service error leaves the money with the provider. Retrying with the same key handles either result. The job closes only after the amount and charge match the saved refund, the net charge is zero, no receipt exists and stock is unchanged. In **Short refund**, a $30 provider result leaves $10 outstanding. The worker routes the mismatch to manual review without retrying or closing the job.
 
 Durability here describes which simulated records survive the worker crash. The browser reconstructs a run from its settings. It stores no real payment data and contacts no payment service. The exercise omits key expiry, resolving a partial refund and concurrent recovery workers in browser playback.
 
-**Before save** simulates losing the charge reference between provider capture and local commit. The provider must support a lookup by a unique order reference. After restart, a single matching capture for the expected currency and amount can be linked to an active order. Missing, ambiguous or already refunded records require investigation. The engine tests cover these rejected inputs. The PostgreSQL transcript covers recovery on either side of the cancellation commit. Provider lookup is tested in the JavaScript model only.
+**Before save** simulates losing the charge reference between provider capture and local commit. The provider must support a lookup by a unique order reference. After restart, a single matching capture for the expected currency and amount can be linked to an active order. Missing, ambiguous or already refunded records require investigation. The engine tests cover these rejected inputs. The PostgreSQL transcript covers the recovery path after cancellation and does not test a provider lookup.
 
 ## Compare overlapping retries
 
@@ -71,7 +59,7 @@ In that schedule each session counts two people on duty, then updates its own ro
 
 The language, scenario and strategy identify the base schedule. Last ticket also accepts a different valid `compare` strategy. A paired run has one shared cursor. The `step` field is a nonnegative decimal of up to three digits, clamped to the available events. Compact URLs omit the cursor at a default starting position.
 
-The `retries` field records up to 32 ordered A/B actions for a single checkout or A actions for refunds. Incompatible, malformed and overlong sequences are ignored. Compensation accepts `recovery=crashed`, `restarted` or `recovered` after cancellation. The earlier crash uses `before-cancel`, `pending`, `sold` or `cancelled`. Only the cancelled branch can proceed to a refund in that experiment. The cursor can point to an earlier frame in that branch. A stopped run cannot acquire extra retries from the URL.
+The `retries` field records up to 32 ordered A/B actions for a single checkout or A actions for refunds. Incompatible, malformed and overlong sequences are ignored. Compensation accepts `recovery=crashed`, `restarted` or `recovered` for the recorded operator actions. The cursor can point to an earlier frame in that branch. A stopped run cannot acquire extra retries from the URL.
 
 The browser emits approved settings only. Hosted links use the current origin and pathname. A local file shares just the query to keep filesystem paths private. Playback pauses for copying. The optional playback speed accepts only 0.5× or 2×, with 1× as the default. When the turning point and final event coincide, `focus=turn` keeps strategy changes focused on the turning point.
 

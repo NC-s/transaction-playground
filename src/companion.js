@@ -95,26 +95,22 @@
   trigger.setAttribute('aria-expanded','false')
   tour.id = 'tourPanel'
   control(bar,'engineeringNotes','notes',notesTitle,()=>showHelp(false),true)
-  const evidenceButton=control(bar,'testEvidence','evidence',['PostgreSQL · 25 passed','PostgreSQL · 25 組通過'],showEvidence,true)
+  const evidenceButton=control(bar,'testEvidence','evidence',['PostgreSQL · 21 passed','PostgreSQL · 21 組通過'],showEvidence,true)
   evidenceButton.setAttribute('aria-haspopup','dialog')
   function showEvidence(){
     if(!tour.hidden)stop(false)
     heading.textContent=t(['PostgreSQL test report','PostgreSQL 測試紀錄'])
     content.replaceChildren()
-    create('h3','',content,t(['25 checks passed in PostgreSQL 17.12','PostgreSQL 17.12 通過 25 組測試']))
+    create('h3','',content,t(['21 checks passed in PostgreSQL 17.12','PostgreSQL 17.12 通過 21 組測試']))
     create('p','',content,t(['This saved run used separate database sessions in a temporary local cluster. The browser replays a model. The payment provider is a test ledger in both cases.','這份紀錄來自臨時 PostgreSQL 叢集上的多條獨立連線。瀏覽器以模型重播流程，兩者的支付服務均由測試帳簿模擬。']))
-    create('h4','',content,t(['Nine payment checks','九組付款驗證']))
+    create('h4','',content,t(['Five payment checks','五組付款驗證']))
     const list=create('ul','nc-checklist',content)
     for(const pair of [
       ['Skip active, unpaid or receipted orders.','略過交易中、尚未付款或已有收據的訂單。'],
       ['Two recovery scans insert one job after a disconnect.','連線中斷後，兩個復原程序只建立一項工作。'],
       ['Redelivery leaves one $40 refund in the ledger.','回應遺失後重送，帳簿仍只有一筆 40 美元退款。'],
       ['Mismatched records block reconciliation.','紀錄不符時拒絕結案。'],
-      ['Two workers close the job once. A new scan finds no gap.','兩個程序只結案一次，再次掃描沒有遺漏。'],
-      ['A crash before cancellation leaves the paid order pending.','保存取消紀錄前當機，保留原有扣款並等候決定。'],
-      ['Reject a mismatched decision or an existing sale receipt.','如決定不符或已有售票收據，拒絕取消。'],
-      ['A sale that wins the order lock blocks a stale cancellation.','售票程序先鎖定訂單並提交後，過時的取消訊息無效。'],
-      ['Commit cancellation and the job together, blocking a late sale.','以同一筆交易確認取消及排入退款，阻止遲到的售票請求。']
+      ['Two workers close the job once. A new scan finds no gap.','兩個程序只結案一次，再次掃描沒有遺漏。']
     ])create('li','',list,t(pair))
     create('h4','',content,t(['Recorded output','執行紀錄']))
     create('code','nc-command',content,'python3 tests/postgres.py --loopback')

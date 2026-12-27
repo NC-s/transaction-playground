@@ -1,13 +1,4 @@
 export const labels={
- beforeCancel:['Crash before cancellation','保存取消紀錄前當機'],
- tryAgain:['Try the other outcome','試另一個結果'],
- checkOrder:['Restart and check order','重啟並查詢訂單'],
- saleReply:['Sale confirmed','確認已售票'],
- cancelReply:['Cancellation confirmed','確認已取消'],
- unresolved:['Order pending','訂單未定案'],
- ticketed:['Ticket issued','已出票'],
- checkAction:['Check','查詢'],chooseResult:['Awaiting reply','等候回應'],
-
  'capture-gap':['Before save','保存前中斷'],
  unlinked:['Charge unlinked','扣款未綁定'],located:['Charge found','已找回扣款'],
  stopped:['Halted','已中斷'],scanDue:['Scan due','待掃描'],resumeAction:['Restart','重啟'],scanAction:['Scan','掃描'],
@@ -113,11 +104,6 @@ export const labels={
 // These hints describe the current snapshot. The final result lives separately
 // in Compare outcomes, even when the viewer scrubs back after reconciliation.
 export const refundHints = {
- ABORT:['The inventory write failed. The order is still open.','庫存寫入失敗，訂單仍未定案。'],
- INTERRUPT:['The worker stopped before recording a cancellation. Wait for a decision on the $40 charge.','保存取消紀錄前程序已中斷。先保留 40 美元扣款，等候訂單結果。'],
- CHECK:['No receipt yet. Wait for the order service. Simulate its final reply below.','尚無售票收據，需等候訂單服務確認。請在下方模擬最終回應。'],
- SOLD:['Ticket R-101 issued against CH-42. No refund was requested.','扣款 CH-42 已對應售票收據 R-101，沒有發出退款請求。'],
- AUTHORIZE:['Cancellation verified. One refund queued, no money returned yet.','確認取消並排入一筆退款工作，尚未退回款項。'],
  INIT:['Order saved. No payment has been taken.','訂單已保存，尚未扣款。'],
  CAPTURE:['The provider charged $40. The order still needs the charge ID.','服務商已扣款 40 美元，訂單尚未保存扣款編號。'],
  PRESAVE:['The worker stopped before saving CH-42. Look up O-42 before continuing.','工作程序在保存 CH-42 前中斷。先按訂單編號 O-42 查詢扣款。'],

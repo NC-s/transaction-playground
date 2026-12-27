@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readOptions, scenarios, simulate, decision} from '../src/engine/lab.mjs'
 import {labels} from '../src/ui/labels.mjs'
 import {compareSales} from '../src/engine/compare.mjs'
-import {lookupCapture,missingRefund,canReconcile,canAcceptCancellation} from '../src/scenarios/compensation.mjs'
+import {lookupCapture,missingRefund,canReconcile} from '../src/scenarios/compensation.mjs'
 import {auditStatus} from '../src/scenarios/deadlock.mjs'
 
 test('a clean visit lands on the unsafe checkout, and only valid route options are accepted',()=>{
@@ -352,68 +352,4 @@ test('a pre-save crash can link one charge without capturing again or refunding 
     assert.equal(lookupCapture(intent,records),null)
   assert.equal(lookupCapture({...intent,cancelled:true},[payment]),null)
   assert.equal(lookupCapture({...intent,charge:'CH-41'},[payment]),null)
-})
-
-test('a missing cancellation stops the schedule until the order service replies',()=>{
-  for(const mode of scenarios.compensation.options){
-    const run=recovery=>simulate('compensation',mode,[],recovery)
-    const crashed=run('before-cancel'),pending=run('pending')
-    assert.deepEqual(crashed.slice(-2).map(f=>f.op),['ABORT','INTERRUPT'])
-    assert.deepEqual(pending.slice(0,-1),crashed)
-    assert.equal(pending.at(-1).op,'CHECK')
-    for(const {state:s} of pending.slice(-3)){
-      assert.equal(s.orderResult,'pending')
-      assert.equal(s.intent.cancelled,false)
-      assert.equal(missingRefund(s),false)
-      assert.deepEqual([s.stock,s.v,s.payment.captured,s.payment.refunded,s.payment.attempts],[1,0,40,0,0])
-      assert.deepEqual([s.receipts,s.jobs,s.refunds],[{},{},{}])
-    }
-    for(const outcome of ['sold','cancelled']){
-      const complete=run(outcome)
-      assert.deepEqual(complete.slice(0,pending.length),pending)
-      for(const {state:s,title,body,sql} of complete){
-        for(const pair of [title,body,labels[s.A.status],labels[s.B.status]])assert.ok(pair.every(Boolean))
-        assert.ok(sql)
-        assert.equal(Object.keys(s.receipts).length+s.stock,1)
-      }
-    }
-    const sold=run('sold').at(-1).state
-    assert.deepEqual([sold.orderResult,sold.receipts,sold.stock,sold.payment.attempts,sold.jobs],['sold',{'REQ-01':'R-101'},0,0,{}])
-    assert.equal(missingRefund(sold),false)
-    const queued=run('cancelled')[pending.length].state
-    assert.equal(queued.intent.cancelled,true)
-    assert.equal(queued.jobs['CH-42'].key,'RF-42')
-    assert.equal(queued.payment.attempts,0)
-    const end=run('cancelled').at(-1).state
-    assert.equal(end.payment.refunded,mode==='refund-short'?30:40)
-    assert.equal(end.payment.reconciled,mode!=='refund-short')
-  }
-})
-
-test('cancellation requires matching order evidence and no competing sale, job or refund',()=>{
-  const ready=simulate('compensation','refund-lost',[],'pending').at(-1).state
-  const reply={outcome:'cancelled',order:'O-42',charge:'CH-42',amount:40}
-  assert.ok(canAcceptCancellation(ready,reply))
-  assert.equal(canAcceptCancellation(ready,null),false)
-  for(const change of [{outcome:'pending'},{outcome:'sold'},{order:'O-43'},{charge:'CH-99'},{amount:39}]){
-    assert.equal(canAcceptCancellation(ready,{...reply,...change}),false)
-  }
-  for(const mutate of [
-    s=>s.worker='offline',s=>s.orderResult='sold',s=>s.intent.cancelled=true,
-    s=>s.intent.key=null,s=>s.owner='B',s=>s.A.stage=0,s=>s.stock=0,
-    s=>s.payment.charge='CH-99',s=>s.payment.captured=39,s=>s.payment.refunded=20,
-    s=>s.jobs['CH-42']={},s=>s.receipts['REQ-01']='R-101',s=>s.refunds['RF-42']={}
-  ]){
-    const s=structuredClone(ready)
-    mutate(s)
-    assert.equal(canAcceptCancellation(s,reply),false)
-  }
-})
-
-test('shared recovery routes cannot append retries to a pending or sold order',()=>{
-  for(const recovery of ['before-cancel','pending','sold','cancelled']){
-    const options=readOptions('?scenario=compensation&strategy=refund-lost&recovery='+recovery+'&retries=AA')
-    assert.equal(options.recovery,recovery)
-    assert.deepEqual(options.retries,recovery==='cancelled'?['A','A']:undefined)
-  }
 })

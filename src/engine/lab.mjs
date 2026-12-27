@@ -32,12 +32,12 @@ export function readOptions(search, language='en') {
   const compare=params.get('compare')
   if(scenario==='overselling' && compare!==mode && saleModes.includes(compare)) options.compare=compare
   const recovery=params.get('recovery')
-  if(scenario==='compensation' && ['crashed','restarted','recovered','before-cancel','pending','sold','cancelled'].includes(recovery))
+  if(scenario==='compensation' && ['crashed','restarted','recovered'].includes(recovery))
     options.recovery=recovery
   const retries=params.get('retries')
   if(retries && retries.length<=retryLimit && !options.compare){
     const sale=config.kind && /^[AB]+$/.test(retries)
-    const refund=scenario==='compensation' && mode!=='refund-short' && (!options.recovery || recovery==='recovered' || recovery==='cancelled') && /^A+$/.test(retries)
+    const refund=scenario==='compensation' && mode!=='refund-short' && (!options.recovery || recovery==='recovered') && /^A+$/.test(retries)
     if(sale || refund) options.retries=[...retries]
   }
   const step=params.get('step')

@@ -8,7 +8,7 @@ A customer paid $40 but received no ticket. The worker crashed before it could q
 
 ![Reconciliation after two refund requests with the same key. The provider recorded one refund and the net charge is zero.](docs/refund.webp)
 
-**Two requests, one refund, $0 net charge.** The order retains the original charge and refund key. The worker checks the provider’s saved result before closing the job. The browser simulates payments. A separate [PostgreSQL 17.12 test report](docs/postgres-17.txt) records 25 passing checks, including nine payment recovery checks across independent database sessions. Select **PostgreSQL · 25 passed** in the demo to inspect the saved output.
+**Two requests, one refund, $0 net charge.** The order retains the original charge and refund key. The worker checks the provider’s saved result before closing the job. The browser simulates payments. A separate [PostgreSQL 17.12 test report](docs/postgres-17.txt) records 21 passing checks, including five payment recovery checks across independent database sessions. Select **PostgreSQL · 21 passed** in the demo to inspect the saved output.
 
 Open **index.html** directly in a modern browser. The page runs offline with fictional data and needs no installation, server or database. Switch between English and 繁體中文 at any step.
 
@@ -62,15 +62,6 @@ If the timeline stops at **Halted** or **Scan due**, press **Restart** or **Scan
 
 Try **Service error** to see a first attempt that moves no money. Switch to **Short refund** and inspect the $30 return against a $40 charge. **Check amount** leaves a $10 balance and sends the job to manual review. Automatic retries stay disabled. Without a crash, the normal schedule queues the refund immediately after rollback. All charges, jobs and worker actions are simulated in memory.
 
-## What if the worker crashed before saving the cancellation?
-
-Open [Crash before cancellation](https://nc-s.github.io/transaction-playground/?lang=en&scenario=compensation&strategy=refund-lost&recovery=before-cancel&step=5) and choose **Restart and check order**. The $40 charge survived the rollback. The order is still pending. A missing receipt alone cannot justify a refund, so the worker waits with zero jobs and zero requests.
-
-The two buttons simulate final replies from the order service. Try both outcomes for the same starting state.
-
-1. Choose **Sale confirmed**. A second worker issued ticket R-101 against the original charge. Stock is zero and no refund is due.
-2. Choose **Try the other outcome**, then **Cancellation confirmed**. The worker verifies the decision against O-42, CH-42 and $40, checks that the order is still pending with no receipt, then records the cancellation and queues RF-42 together. Select **Send refund** to see the first request.
-
 ## Share a setup
 
 Use **Copy link** on the website or **Copy setup** in the offline file. Both capture the current event, language, scenario, strategy, playback speed, paired strategy if active, ordered extra retries and recovery history. The website includes the origin and page path. A local file copies only the query string. Paste it into **Load setup** on another local copy or append it to your own file URL, replacing any existing query. If clipboard access fails, copy the selected text manually.
@@ -83,9 +74,7 @@ Shared runs open paused. Up to 32 extra retries are supported per run. Reset to 
 
 ## 繁體中文
 
-按「繁中」後選「30 秒導覽」，跟隨已扣款卻未能出票的訂單。工作程序當機後，按「重啟」及「掃描」找回退款工作。第一次退款回應遺失，沿用相同識別碼重試及對帳後，兩次請求只產生一次退款，淨扣款為零。按「PostgreSQL · 25 組通過」可查看測試紀錄。瀏覽器模擬流程，獨立資料庫測試使用模擬支付帳簿。改選「退款不足」時，40 美元只退回 30 美元，餘額 10 美元需人工跟進。
-
-試試[保存取消紀錄前當機](https://nc-s.github.io/transaction-playground/?lang=zh-Hant&scenario=compensation&strategy=refund-lost&recovery=before-cancel&step=5)。按「重啟並查詢訂單」，即使找不到收據，尚未定案的訂單仍需等候。按「確認已售票」模擬訂單服務的回應，檢查收據 R-101 及零筆退款請求。再按「試另一個結果」及「確認已取消」。工作程序會核對訂單、扣款編號及金額，再於同一筆交易保存取消紀錄及排入退款工作。
+按「繁中」後選「30 秒導覽」，跟隨已扣款卻未能出票的訂單。工作程序當機後，按「重啟」及「掃描」找回退款工作。第一次退款回應遺失，沿用相同識別碼重試及對帳後，兩次請求只產生一次退款，淨扣款為零。按「PostgreSQL · 21 組通過」可查看測試紀錄。瀏覽器模擬流程，獨立資料庫測試使用模擬支付帳簿。改選「退款不足」時，40 美元只退回 30 美元，餘額 10 美元需人工跟進。
 
 上方提示會跟隨時間線步驟更新。排入退款工作後，向服務商送出的請求仍為零。回應遺失時，沿用 RF-42 重試。取回原有退款紀錄 RFND-1 後，下一步是對帳。
 
@@ -115,6 +104,6 @@ Use a non-root Unix account with Python 3.9+ and matching PostgreSQL tools `init
 npm run test:postgres
 ```
 
-The script prints 25 PASS lines. The bundled report comes from a completed loopback run. Compare your output with [the saved run](docs/postgres-17.txt). Nine payment checks cover recovery eligibility, competing scans, a lost response, inconsistent records and competing reconciliation attempts. They also test a crash before cancellation, conflicting evidence, a sale winning the order lock and a cancellation winning the same lock. The provider is a test ledger in the disposable cluster.
+The script prints 21 PASS lines. The bundled report comes from a completed loopback run. Compare your output with [the saved run](docs/postgres-17.txt). Five payment checks cover eligibility, competing scans after a worker disconnects, a lost response, inconsistent records and competing reconciliation attempts. The provider is a test ledger in the disposable cluster.
 
 See [architecture](docs/architecture.md) for the model and verification scope and [design decisions](docs/design-decisions.md) for assumptions and limitations.
